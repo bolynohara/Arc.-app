@@ -53,13 +53,13 @@ enum class UiStyle(
 ) {
     LIQUID_GLASS("liquid_glass", "Liquid Glass", "Kaca reflektif & kilau tepi"),
     AURORA_GRADIENT("aurora_gradient", "Aurora Gradient", "Gradasi aurora hidup & berkilau"),
-    MINIMALISM("minimalism", "Minimalism", "Bersih, flat & bebas gradasi"),
+    MINIMALISM("minimalism", "Minimalis", "Bersih Material 3 tanpa kaca"),
     GLASSMORPHISM("glassmorphism", "Glassmorphism", "Frosted veil & tepi kaca putih"),
     CLAYMORPHISM("claymorphism", "Claymorphism", "Kartu lembut 3D pastel timbul");
 
     companion object {
         fun fromKey(key: String?): UiStyle =
-            entries.firstOrNull { it.key == key } ?: LIQUID_GLASS
+            entries.firstOrNull { it.key == key } ?: MINIMALISM
     }
 }
 
@@ -69,7 +69,7 @@ data class LiquidGlassConfig(
     val smoothAnimations: Boolean = true,
     val useCustomAurora: Boolean = false,
     val liteMode: Boolean = false,
-    val uiStyle: UiStyle = UiStyle.LIQUID_GLASS
+    val uiStyle: UiStyle = UiStyle.MINIMALISM
 )
 
 val LocalLiquidGlassConfig = staticCompositionLocalOf { LiquidGlassConfig() }
@@ -247,7 +247,7 @@ fun HarmoniTheme(
     glassIntensity: Float = 0.72f,
     smoothAnimations: Boolean = true,
     liteMode: Boolean = false,
-    uiStyle: UiStyle = UiStyle.LIQUID_GLASS,
+    uiStyle: UiStyle = UiStyle.MINIMALISM,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {

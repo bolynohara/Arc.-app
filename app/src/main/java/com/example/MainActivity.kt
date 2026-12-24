@@ -116,6 +116,7 @@ import com.example.features.finance.FinanceScreen
 import com.example.features.home.HomeScreen
 import com.example.features.ibadah.IbadahScreen
 import com.example.features.productivity.ProductivityScreen
+import com.example.features.settings.GithubUpdateDialog
 import com.example.features.settings.SettingsSheet
 import com.example.features.tools.ToolsScreen
 import com.example.core.anime.MalAuthManager
@@ -229,6 +230,7 @@ private fun HarmoniApp(viewModel: HarmoniViewModel) {
     val showSettings by viewModel.showSettings.collectAsStateWithLifecycle()
     val isInReaderView by viewModel.isInReaderView.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val config = LocalLiquidGlassConfig.current
 
@@ -356,6 +358,7 @@ private fun HarmoniApp(viewModel: HarmoniViewModel) {
             } else if (settings.notifGlobalEnabled) {
                 viewModel.scheduleTodayPrayerAlarms()
             }
+            viewModel.maybeCheckUpdateOnStartup()
         }
     }
 
@@ -487,6 +490,13 @@ private fun HarmoniApp(viewModel: HarmoniViewModel) {
         SettingsSheet(
             viewModel = viewModel,
             onDismiss = { viewModel.setShowSettings(false) }
+        )
+    }
+
+    availableUpdate?.let { release ->
+        GithubUpdateDialog(
+            release = release,
+            onDismiss = { viewModel.dismissAvailableUpdate() }
         )
     }
 }

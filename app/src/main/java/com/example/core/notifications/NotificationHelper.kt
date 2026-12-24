@@ -20,6 +20,7 @@ object NotificationHelper {
     const val CHANNEL_PRAYER_ADZAN = "harmoni_prayer_adzan_channel"
     const val CHANNEL_REMINDER = "harmoni_reminder_channel"
     const val CHANNEL_SPORTS = "harmoni_sports_channel"
+    const val CHANNEL_ACTIVITY_TRACKING = "harmoni_activity_tracking_channel"
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -56,10 +57,21 @@ object NotificationHelper {
                 description = "Pengingat kick-off dan notifikasi gol langsung pertandingan yang diikuti"
                 enableVibration(true)
             }
+            val activityChannel = NotificationChannel(
+                CHANNEL_ACTIVITY_TRACKING,
+                "Pelacak Lari & GPS",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Menampilkan jarak, waktu, dan pace saat merekam aktivitas di latar belakang"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
             manager.createNotificationChannel(prayerChannel)
             manager.createNotificationChannel(prayerAdzanChannel)
             manager.createNotificationChannel(reminderChannel)
             manager.createNotificationChannel(sportsChannel)
+            manager.createNotificationChannel(activityChannel)
         }
     }
 

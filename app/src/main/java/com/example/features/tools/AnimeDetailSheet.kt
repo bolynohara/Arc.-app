@@ -23,9 +23,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkRemove
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Star
@@ -64,6 +64,7 @@ import com.example.core.anime.MalAuthManager
 import com.example.core.anime.MalEngine
 import com.example.core.anime.MalWatchStatus
 import com.example.ui.theme.LiquidGlassBadge
+import com.example.ui.theme.LiquidGlassCard
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -177,6 +178,14 @@ fun AnimeDetailSheet(
                             color = cs.onSurfaceVariant
                         )
                     }
+                    if (!item.displayBroadcast.isNullOrBlank()) {
+                        Text(
+                            text = "Jadwal Tayang: ${item.displayBroadcast}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
@@ -198,6 +207,9 @@ fun AnimeDetailSheet(
                     }
                 }
             }
+
+            // Informasi Lengkap (Statistik & Detail)
+            AnimeMoreInfoCard(item = item)
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
 
@@ -377,9 +389,190 @@ fun AnimeDetailSheet(
                     .fillMaxWidth()
                     .testTag("mal_open_web_btn")
             ) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Buka di MyAnimeList")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimeMoreInfoCard(item: MalAnimeItem) {
+    val cs = MaterialTheme.colorScheme
+
+    val statBoxes = buildList {
+        val scoreVal = item.meanScore?.takeIf { it > 0.0 }
+            ?.let { String.format(Locale.US, "%.2f", it) }
+        if (scoreVal != null) {
+            val sub = item.scoredBy?.takeIf { it > 0 }
+                ?.let { "${MalAnimeItem.formatCount(it)} penilai" }
+            add(Triple("Skor", scoreVal, sub))
+        }
+        item.rank?.takeIf { it > 0 }?.let {
+            add(Triple("Rangking", "#${MalAnimeItem.formatCount(it)}", "Skor global MAL"))
+        }
+        item.popularity?.takeIf { it > 0 }?.let {
+            add(Triple("Popularitas", "#${MalAnimeItem.formatCount(it)}", "Peringkat member"))
+        }
+        item.members?.takeIf { it > 0 }?.let {
+            add(Triple("Member", MalAnimeItem.formatCount(it), "Pengguna MAL"))
+        }
+        item.favorites?.takeIf { it > 0 }?.let {
+            add(Triple("Favorit", MalAnimeItem.formatCount(it), "Disimpan favorit"))
+        }
+        add(
+            Triple(
+                "Episode",
+                if (item.numEpisodes > 0) "${item.numEpisodes} Ep" else "Belum Pasti",
+                item.duration
+            )
+        )
+    }
+
+    val seasonLabel = when {
+        item.seasonName != null && item.seasonYear != null ->
+            "${MalEngine.seasonDisplayName(item.seasonName)} ${item.seasonYear}"
+        item.seasonYear != null -> "${item.seasonYear}"
+        else -> null
+    }
+    val broadcastRows = buildList {
+        item.displayRating?.let { add("Rating Usia" to it) }
+        item.displayMediaType.takeIf { it.isNotBlank() }?.let { add("Tipe" to it) }
+        item.displayAiringStatus.takeIf { it.isNotBlank() }?.let { add("Status" to it) }
+        seasonLabel?.let { add("Musim" to it) }
+        item.displayBroadcast?.takeIf { it.isNotBlank() }?.let { add("Jadwal Tayang" to it) }
+        item.airedString?.takeIf { it.isNotBlank() }?.let { add("Tanggal Tayang" to it) }
+        item.duration?.takeIf { it.isNotBlank() }?.let { add("Durasi" to it) }
+    }
+    val productionRows = buildList {
+        item.displaySource?.let { add("Sumber" to it) }
+        if (item.studios.isNotEmpty()) add("Studio" to item.studios.joinToString(", "))
+        if (item.producers.isNotEmpty()) add("Produser" to item.producers.joinToString(", "))
+        if (item.licensors.isNotEmpty()) add("Licensor" to item.licensors.joinToString(", "))
+    }
+    val titleRows = buildList {
+        item.alternativeTitleEn?.takeIf { !it.equals(item.title, ignoreCase = true) }?.let {
+            add("Inggris" to it)
+        }
+        item.alternativeTitleJp?.let { add("Jepang" to it) }
+    }
+
+    LiquidGlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("mal_detail_more_info_card"),
+        padding = 14.dp
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Informasi Lengkap",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface
+            )
+
+            // Clean 2-column stat tiles (prevents truncation on large counts)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                statBoxes.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { (label, value, subtitle) ->
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                color = cs.surfaceContainerHigh.copy(alpha = 0.65f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = value,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (!subtitle.isNullOrBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            if (broadcastRows.isNotEmpty()) {
+                AnimeInfoGroup(title = "Siaran & Rilis", rows = broadcastRows)
+            }
+            if (productionRows.isNotEmpty()) {
+                AnimeInfoGroup(title = "Produksi", rows = productionRows)
+            }
+            if (titleRows.isNotEmpty()) {
+                AnimeInfoGroup(title = "Judul Alternatif", rows = titleRows)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimeInfoGroup(
+    title: String,
+    rows: List<Pair<String, String>>
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+        Text(
+            text = title.uppercase(Locale.getDefault()),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = cs.primary,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+        rows.forEachIndexed { idx, (label, value) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.width(102.dp)
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = cs.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (idx < rows.lastIndex) {
+                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.16f))
             }
         }
     }

@@ -980,18 +980,6 @@ private val haramainBackdrops = listOf(
     HeroBackdrop("haramain_dawn", R.drawable.img_makkah_dawn_1797836773882, "Masjidil Haram • Fajar", "Fajar")
 )
 
-private val animeBackdrops = listOf(
-    HeroBackdrop("anime_tokyo", R.drawable.img_wp_anime_tokyo_1798096474990, "Anime • Tokyo Senja", "Tokyo Senja"),
-    HeroBackdrop("anime_sakura", R.drawable.img_wp_anime_sakura_1798096475299, "Anime • Sakura Malam", "Sakura Malam"),
-    HeroBackdrop("anime_clouds", R.drawable.img_wp_anime_clouds_1798096475232, "Anime • Awan & Kereta", "Awan & Kereta")
-)
-
-private val footballBackdrops = listOf(
-    HeroBackdrop("football_striker", R.drawable.img_wp_football_striker_1798096493909, "Sepak Bola • Salto Striker", "Salto Striker"),
-    HeroBackdrop("football_stadium", R.drawable.img_wp_football_stadium_1798096494201, "Sepak Bola • Stadion Malam", "Stadion Malam"),
-    HeroBackdrop("football_freekick", R.drawable.img_wp_football_freekick_1798096494458, "Sepak Bola • Tendangan Bebas", "Tendangan Bebas")
-)
-
 @Composable
 private fun HeroBackdropAsyncImage(
     resId: Int,
@@ -1017,8 +1005,6 @@ private fun HeroBackdropAsyncImage(
  * Isolated hero clock card supporting:
  * - "minimal" (default & Lite Mode): crisp minimalist Material You color backdrop with zero image decoding overhead
  * - "haramain": rotating Makkah & Madinah photography
- * - "anime" / "anime_*": rotating or pinned anime scenic wallpapers
- * - "football" / "football_*": rotating or pinned football player & stadium vibes wallpapers
  * - "custom": user-selected photo stored efficiently in app internal storage
  */
 @Composable
@@ -1082,15 +1068,7 @@ private fun HomeClockHeroCard(
         }
     }
 
-    val pinnedBackdrop: HeroBackdrop? = remember(effectiveMode) {
-        when (effectiveMode) {
-            "anime" -> animeBackdrops.first()
-            "football" -> footballBackdrops.first()
-            else -> (animeBackdrops + footballBackdrops).firstOrNull { it.key == effectiveMode }
-        }
-    }
-
-    val showPhoto = (galleryList != null) || (pinnedBackdrop != null) || (effectiveMode == "custom" && customBitmap != null)
+    val showPhoto = (galleryList != null) || (effectiveMode == "custom" && customBitmap != null)
 
     var photoIndex by remember(effectiveMode) {
         val size = galleryList?.size ?: 1
@@ -1107,8 +1085,7 @@ private fun HomeClockHeroCard(
         }
     }
 
-    val currentBackdrop = pinnedBackdrop
-        ?: galleryList?.getOrNull(photoIndex.mod(galleryList.size))
+    val currentBackdrop = galleryList?.getOrNull(photoIndex.mod(galleryList.size))
         ?: haramainBackdrops.first()
 
     val primaryText = if (showPhoto) Color.White else cs.onSurface
@@ -1222,13 +1199,11 @@ private fun HomeClockHeroCard(
                     ) {
                         val badgeIcon = when {
                             effectiveMode == "haramain" -> Icons.Rounded.LocationOn
-                            effectiveMode.startsWith("anime") -> Icons.Rounded.AutoAwesome
-                            effectiveMode.startsWith("football") -> Icons.Rounded.SportsSoccer
                             effectiveMode == "custom" && customBitmap != null -> Icons.Rounded.Image
                             else -> Icons.Rounded.Palette
                         }
                         val badgeLabel = when {
-                            galleryList != null || pinnedBackdrop != null -> currentBackdrop.caption
+                            galleryList != null -> currentBackdrop.caption
                             effectiveMode == "custom" && customBitmap != null -> "Foto Kustom"
                             config.liteMode -> "Minimalis • Ringan"
                             else -> "Minimalis"
@@ -1480,60 +1455,6 @@ private fun HomeHeroBgPickerDialog(
                     onClick = { onSelectMode("haramain") }
                 )
 
-                // Anime wallpaper section (individual choices only)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Wallpaper Anime",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface
-                        )
-                    }
-                    HeroBackdropThumbStrip(
-                        items = animeBackdrops,
-                        selectedKey = if (currentMode == "anime") "anime_tokyo" else currentMode,
-                        onSelect = { onSelectMode(it.key) }
-                    )
-                }
-
-                // Football player & stadium vibes section (individual choices only)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SportsSoccer,
-                            contentDescription = null,
-                            tint = cs.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Vibes Sepak Bola",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface
-                        )
-                    }
-                    HeroBackdropThumbStrip(
-                        items = footballBackdrops,
-                        selectedKey = if (currentMode == "football") "football_striker" else currentMode,
-                        onSelect = { onSelectMode(it.key) }
-                    )
-                }
-
                 HeroBgOptionRow(
                     title = "Foto Kustom",
                     subtitle = if (hasCustomImage) "Foto pilihan Anda tersimpan lokal" else "Pilih foto dari galeri HP Anda",
@@ -1566,76 +1487,6 @@ private fun HomeHeroBgPickerDialog(
             TextButton(onClick = onDismiss) { Text("Selesai") }
         }
     )
-}
-
-@Composable
-private fun HeroBackdropThumbStrip(
-    items: List<HeroBackdrop>,
-    selectedKey: String,
-    onSelect: (HeroBackdrop) -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        items(items, key = { it.key }) { item ->
-            val selected = selectedKey == item.key
-            Box(
-                modifier = Modifier
-                    .width(124.dp)
-                    .aspectRatio(16f / 9f)
-                    .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(
-                        width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    .clickable { onSelect(item) }
-                    .testTag("hero_bg_opt_${item.key}")
-            ) {
-                HeroBackdropAsyncImage(
-                    resId = item.resId,
-                    contentDescription = item.caption,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, Color(0xCC06121C))
-                            )
-                        )
-                )
-                if (selected) {
-                    Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = "Aktif",
-                        tint = Color(0xFFFDE68A),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(5.dp)
-                            .size(16.dp)
-                    )
-                }
-                Text(
-                    text = item.shortTitle,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.sp
-                    ),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                )
-            }
-        }
-    }
 }
 
 @Composable

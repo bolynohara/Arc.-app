@@ -840,6 +840,7 @@ fun LiquidGlassSegmentedTabs(
     val smooth = !isLite && config.smoothAnimations
     val intensity = config.intensity.coerceIn(0f, 1f)
     val isGlassActive = !isLite && intensity > 0.35f
+    val hasSelection = selectedIndex in tabs.indices
     val safeIndex = selectedIndex.coerceIn(0, (tabs.size - 1).coerceAtLeast(0))
 
     val containerBg = when {
@@ -882,8 +883,8 @@ fun LiquidGlassSegmentedTabs(
     val lastTabIndex = remember { intArrayOf(safeIndex) }
     val moveDir = remember { floatArrayOf(1f) }
 
-    LaunchedEffect(safeIndex, targetLeftPx, targetRightPx, smooth) {
-        if (targetRightPx <= targetLeftPx) return@LaunchedEffect
+    LaunchedEffect(hasSelection, safeIndex, targetLeftPx, targetRightPx, smooth) {
+        if (!hasSelection || targetRightPx <= targetLeftPx) return@LaunchedEffect
         val prev = lastTabIndex[0]
         lastTabIndex[0] = safeIndex
         if (!smooth || edgeRight.value <= edgeLeft.value) {
@@ -915,8 +916,8 @@ fun LiquidGlassSegmentedTabs(
     }
 
     // Keep the selected tab comfortably scrolled into view for scrollable tab strips
-    LaunchedEffect(safeIndex, activeBounds) {
-        if (tabs.size > 2 && activeBounds != null) {
+    LaunchedEffect(hasSelection, safeIndex, activeBounds) {
+        if (hasSelection && tabs.size > 2 && activeBounds != null) {
             val viewport = scrollState.viewportSize
             if (viewport > 0) {
                 val targetScroll = (activeBounds.xPx + activeBounds.widthPx / 2f - viewport / 2f)
@@ -957,7 +958,7 @@ fun LiquidGlassSegmentedTabs(
     ) {
         Box(modifier = trackModifier) {
             // Water-like refractive glass sliding droplet behind tab labels (GPU Canvas)
-            if (activeBounds != null && targetHeightDp > 0.dp) {
+            if (hasSelection && activeBounds != null && targetHeightDp > 0.dp) {
                 val pillPrimary = cs.primary
                 val pillSecondary = cs.secondary
                 val isDarkTheme = config.isDark
@@ -1025,7 +1026,7 @@ fun LiquidGlassSegmentedTabs(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 tabs.forEachIndexed { index, title ->
-                    val selected = index == safeIndex
+                    val selected = hasSelection && index == selectedIndex
                     val fgColor = when {
                         selected && isGlassActive && config.isDark -> Color.White
                         selected && isGlassActive -> ensureReadableAccent(cs.primary, isDark = false)

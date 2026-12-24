@@ -25,6 +25,9 @@ import com.example.core.data.UserSettings
 import com.example.core.data.WorldClockEntry
 import com.example.core.notifications.NotificationHelper
 import com.example.core.sports.FootballEngine
+import com.example.core.update.GithubReleaseInfo
+import com.example.core.update.GithubUpdateEngine
+import com.example.core.update.UpdateCheckResult
 import com.example.core.utils.PrayerTimeCalculator
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.UiStyle
@@ -130,6 +133,14 @@ class HarmoniViewModel(application: Application) : AndroidViewModel(application)
     private val _isInReaderView = MutableStateFlow(false)
     val isInReaderView: StateFlow<Boolean> = _isInReaderView.asStateFlow()
 
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<GithubReleaseInfo?>(null)
+    val availableUpdate: StateFlow<GithubReleaseInfo?> = _availableUpdate.asStateFlow()
+
+    private var hasRunStartupUpdateCheck = false
+
     fun navigateTo(tab: MainTab, subTab: Int? = null) {
         if (_currentTab.value != tab) {
             _isInReaderView.value = false
@@ -199,6 +210,49 @@ class HarmoniViewModel(application: Application) : AndroidViewModel(application)
     }
     fun saveFootballApiPasscodeHash(hashHex: String, saltHex: String) = viewModelScope.launch {
         settingsStore.saveFootballApiPasscodeHash(hashHex, saltHex)
+    }
+
+    fun setGithubUpdateRepo(repo: String) = viewModelScope.launch {
+        settingsStore.setGithubUpdateRepo(repo)
+    }
+
+    fun setGithubAutoUpdateEnabled(enabled: Boolean) = viewModelScope.launch {
+        settingsStore.setGithubAutoUpdateEnabled(enabled)
+    }
+
+    fun dismissAvailableUpdate() {
+        _availableUpdate.value = null
+    }
+
+    fun maybeCheckUpdateOnStartup() {
+        if (hasRunStartupUpdateCheck) return
+        val s = settings.value
+        val slug = GithubUpdateEngine.normalizeRepoSlug(s.githubUpdateRepo) ?: return
+        if (!s.githubAutoUpdateEnabled) return
+        hasRunStartupUpdateCheck = true
+        viewModelScope.launch {
+            val result = GithubUpdateEngine.checkLatestRelease(slug)
+            if (result is UpdateCheckResult.UpdateAvailable) {
+                _availableUpdate.value = result.release
+            }
+        }
+    }
+
+    fun checkForGithubUpdate(
+        repoOverride: String? = null,
+        onResult: (UpdateCheckResult) -> Unit = {}
+    ) = viewModelScope.launch {
+        val targetRepo = (repoOverride ?: settings.value.githubUpdateRepo).trim()
+        _isCheckingUpdate.value = true
+        try {
+            val result = GithubUpdateEngine.checkLatestRelease(targetRepo)
+            if (result is UpdateCheckResult.UpdateAvailable) {
+                _availableUpdate.value = result.release
+            }
+            onResult(result)
+        } finally {
+            _isCheckingUpdate.value = false
+        }
     }
 
     fun saveHomeHeroCustomImage(uri: Uri, onResult: (Boolean) -> Unit = {}) = viewModelScope.launch {

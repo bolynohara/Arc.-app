@@ -8,20 +8,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,13 +29,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,12 +47,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -74,9 +73,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.core.anime.MalAnimeItem
+import com.example.core.anime.MalAnimeRankingType
 import com.example.core.anime.MalAuthManager
 import com.example.core.anime.MalDataSource
 import com.example.core.anime.MalEngine
+import com.example.core.anime.MalScheduleDay
 import com.example.core.anime.MalSession
 import com.example.core.anime.MalSessionStore
 import com.example.core.anime.MalWatchStatus
@@ -85,12 +86,19 @@ import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassSegmentedTabs
 import com.example.ui.theme.harmoniSearchFieldColors
 import kotlinx.coroutines.launch
-import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private const val TAB_RANKING = 0
+private const val TAB_CURRENT_SEASON = 1
+private const val TAB_UPCOMING = 2
+private const val TAB_SCHEDULE = 3
+private const val TAB_MANGA = 4
+private const val TAB_MY_LIST = 5
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnimeListTab(bottomPadding: Dp) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val sessionStore = remember { MalSessionStore(context.applicationContext) }
@@ -99,12 +107,20 @@ fun AnimeListTab(bottomPadding: Dp) {
     val isExchanging by MalAuthManager.isExchanging.collectAsStateWithLifecycle()
     val authCompletedTick by MalAuthManager.authCompletedTick.collectAsStateWithLifecycle()
 
-    val innerTabs = remember { listOf("Top", "Musim", "Cari", "List Saya") }
-    var activeTab by remember { mutableIntStateOf(0) }
+    val innerTabs = remember {
+        listOf("Rangking", "Musim Baru", "Akan Datang", "Jadwal", "Manga", "List Saya")
+    }
+    var activeTab by remember { mutableIntStateOf(TAB_RANKING) }
+    var isSearchMode by remember { mutableStateOf(false) }
+    var rankingType by remember { mutableStateOf(MalAnimeRankingType.ALL) }
+    val todayDay = remember { MalScheduleDay.today() }
+    var selectedDay by remember { mutableStateOf(todayDay) }
     var listFilter by remember { mutableStateOf<MalWatchStatus?>(null) }
 
-    var topAnime by remember { mutableStateOf<List<MalAnimeItem>>(emptyList()) }
+    val rankingCache = remember { mutableStateMapOf<MalAnimeRankingType, List<MalAnimeItem>>() }
     var seasonalAnime by remember { mutableStateOf<List<MalAnimeItem>>(emptyList()) }
+    var upcomingAnime by remember { mutableStateOf<List<MalAnimeItem>>(emptyList()) }
+    val scheduleCache = remember { mutableStateMapOf<MalScheduleDay, List<MalAnimeItem>>() }
     var searchResults by remember { mutableStateOf<List<MalAnimeItem>>(emptyList()) }
     var myAnimeList by remember { mutableStateOf<List<MalAnimeItem>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
@@ -135,33 +151,51 @@ fun AnimeListTab(bottomPadding: Dp) {
     }
 
     suspend fun loadActiveTab(forceRefresh: Boolean = false) {
+        if (!isSearchMode && activeTab == TAB_MANGA) return
         if (forceRefresh) isRefreshing = true else isLoading = true
         errorMsg = null
         val token = MalAuthManager.getValidAccessToken(sessionStore)
         try {
-            when (activeTab) {
-                0 -> {
-                    if (topAnime.isEmpty() || forceRefresh) {
-                        MalEngine.fetchTopAnime(accessToken = token)
-                            .onSuccess { topAnime = it }
-                            .onFailure { errorMsg = it.message ?: "Gagal memuat Top Anime." }
+            if (isSearchMode) {
+                if (searchQuery.isNotBlank()) {
+                    MalEngine.searchAnime(query = searchQuery, accessToken = token)
+                        .onSuccess { searchResults = it }
+                        .onFailure { errorMsg = it.message ?: "Pencarian anime gagal." }
+                }
+            } else when (activeTab) {
+                TAB_RANKING -> {
+                    if (rankingCache[rankingType].isNullOrEmpty() || forceRefresh) {
+                        MalEngine.fetchTopAnime(accessToken = token, rankingType = rankingType)
+                            .onSuccess { rankingCache[rankingType] = it }
+                            .onFailure { errorMsg = it.message ?: "Gagal memuat rangking anime." }
                     }
                 }
-                1 -> {
+                TAB_CURRENT_SEASON -> {
                     if (seasonalAnime.isEmpty() || forceRefresh) {
                         MalEngine.fetchSeasonalAnime(accessToken = token)
                             .onSuccess { seasonalAnime = it }
-                            .onFailure { errorMsg = it.message ?: "Gagal memuat anime musim ini." }
+                            .onFailure { errorMsg = it.message ?: "Gagal memuat anime musim terbaru." }
                     }
                 }
-                2 -> {
-                    if (searchQuery.isNotBlank()) {
-                        MalEngine.searchAnime(query = searchQuery, accessToken = token)
-                            .onSuccess { searchResults = it }
-                            .onFailure { errorMsg = it.message ?: "Pencarian anime gagal." }
+                TAB_UPCOMING -> {
+                    if (upcomingAnime.isEmpty() || forceRefresh) {
+                        MalEngine.fetchUpcomingAnime(accessToken = token)
+                            .onSuccess { upcomingAnime = it }
+                            .onFailure { errorMsg = it.message ?: "Gagal memuat anime musim akan datang." }
                     }
                 }
-                3 -> {
+                TAB_SCHEDULE -> {
+                    if (scheduleCache[selectedDay].isNullOrEmpty() || forceRefresh) {
+                        MalEngine.fetchWeeklySchedule(
+                            day = selectedDay,
+                            accessToken = token,
+                            forceRefresh = forceRefresh
+                        )
+                            .onSuccess { scheduleCache[selectedDay] = it }
+                            .onFailure { errorMsg = it.message ?: "Gagal memuat jadwal mingguan." }
+                    }
+                }
+                TAB_MY_LIST -> {
                     if (token != null) {
                         MalEngine.fetchMyProfile(token).onSuccess { p ->
                             sessionStore.saveProfile(p.userId, p.username, p.avatarUrl, p.stats)
@@ -178,12 +212,28 @@ fun AnimeListTab(bottomPadding: Dp) {
         }
     }
 
+    fun submitSearch() {
+        focusManager.clearFocus()
+        if (searchQuery.isNotBlank()) {
+            isSearchMode = true
+            scope.launch { loadActiveTab(forceRefresh = true) }
+        } else {
+            Toast.makeText(context, "Masukkan judul anime terlebih dahulu.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun applyLocalListUpdate(animeId: Int, newItem: MalAnimeItem?) {
         fun replace(list: List<MalAnimeItem>): List<MalAnimeItem> = list.map { existing ->
             if (existing.id == animeId) existing.copy(myListStatus = newItem?.myListStatus) else existing
         }
-        topAnime = replace(topAnime)
+        rankingCache.keys.toList().forEach { key ->
+            rankingCache[key] = replace(rankingCache[key].orEmpty())
+        }
+        scheduleCache.keys.toList().forEach { key ->
+            scheduleCache[key] = replace(scheduleCache[key].orEmpty())
+        }
         seasonalAnime = replace(seasonalAnime)
+        upcomingAnime = replace(upcomingAnime)
         searchResults = replace(searchResults)
         myAnimeList = if (newItem?.myListStatus == null) {
             myAnimeList.filterNot { it.id == animeId }
@@ -206,14 +256,14 @@ fun AnimeListTab(bottomPadding: Dp) {
 
     LaunchedEffect(authCompletedTick) {
         if (authCompletedTick > 0) {
-            activeTab = 3
+            activeTab = TAB_MY_LIST
             loadActiveTab(forceRefresh = true)
         }
     }
 
-    LaunchedEffect(activeTab, listFilter, session.isLoggedIn) {
-        if (activeTab != 2) {
-            loadActiveTab(forceRefresh = activeTab == 3)
+    LaunchedEffect(activeTab, rankingType, selectedDay, listFilter, session.isLoggedIn, isSearchMode) {
+        if (!isSearchMode && activeTab != TAB_MANGA) {
+            loadActiveTab(forceRefresh = activeTab == TAB_MY_LIST)
         }
     }
 
@@ -225,7 +275,7 @@ fun AnimeListTab(bottomPadding: Dp) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Jelajahi Top Anime, Musim Ini, dan Pencarian sudah langsung aktif memakai data publik MyAnimeList.",
+                        text = "Jelajahi Rangking, Musim Baru, Akan Datang, Jadwal Mingguan, Manga, dan Pencarian sudah langsung aktif memakai data publik MyAnimeList.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant
                     )
@@ -337,14 +387,20 @@ fun AnimeListTab(bottomPadding: Dp) {
         )
     }
 
-    val currentList = when (activeTab) {
-        0 -> topAnime
-        1 -> seasonalAnime
-        2 -> searchResults
-        else -> myAnimeList
+    val currentList = if (isSearchMode) {
+        searchResults
+    } else when (activeTab) {
+        TAB_RANKING -> rankingCache[rankingType].orEmpty()
+        TAB_CURRENT_SEASON -> seasonalAnime
+        TAB_UPCOMING -> upcomingAnime
+        TAB_SCHEDULE -> scheduleCache[selectedDay].orEmpty()
+        TAB_MY_LIST -> myAnimeList
+        else -> emptyList()
     }
     val dataSource = currentList.firstOrNull()?.source
-        ?: if (session.isLoggedIn || MalAuthManager.isClientIdConfigured()) MalDataSource.MAL_API else MalDataSource.JIKAN
+        ?: if (activeTab == TAB_SCHEDULE) MalDataSource.JIKAN
+        else if (session.isLoggedIn || MalAuthManager.isClientIdConfigured()) MalDataSource.MAL_API
+        else MalDataSource.JIKAN
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Account Header Card
@@ -432,7 +488,7 @@ fun AnimeListTab(bottomPadding: Dp) {
                             color = cs.onSurface
                         )
                         Text(
-                            text = if (isExchanging) "Menyelesaikan login..." else "Sinkronkan list anime & progres episode",
+                            text = if (isExchanging) "Menyelesaikan login..." else "Anime, jadwal mingguan, manga & rangking",
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -467,26 +523,30 @@ fun AnimeListTab(bottomPadding: Dp) {
 
         Spacer(Modifier.height(10.dp))
 
-        LiquidGlassSegmentedTabs(
-            tabs = innerTabs,
-            selectedIndex = activeTab,
-            onSelect = { activeTab = it },
-            tagPrefix = "mal_subtab"
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        if (activeTab == 2) {
+        // Search bar positioned above Rangking / Musim Baru tabs
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { searchQuery = it },
+                onValueChange = {
+                    searchQuery = it
+                    if (it.isBlank() && isSearchMode) {
+                        isSearchMode = false
+                        searchResults = emptyList()
+                    }
+                },
                 placeholder = { Text("Cari judul anime...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
+                    if (searchQuery.isNotEmpty() || isSearchMode) {
                         IconButton(onClick = {
                             searchQuery = ""
                             searchResults = emptyList()
+                            isSearchMode = false
+                            errorMsg = null
                         }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
                         }
@@ -496,17 +556,97 @@ fun AnimeListTab(bottomPadding: Dp) {
                 shape = RoundedCornerShape(16.dp),
                 colors = harmoniSearchFieldColors(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    scope.launch { loadActiveTab(forceRefresh = true) }
-                }),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .weight(1f)
                     .testTag("mal_search_input")
             )
-            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { submitSearch() },
+                enabled = !isLoading && !isRefreshing,
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier
+                    .heightIn(min = 52.dp)
+                    .testTag("mal_search_submit_btn")
+            ) {
+                Icon(
+                    Icons.Rounded.Search,
+                    contentDescription = "Cari anime",
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("Cari", maxLines = 1)
+            }
         }
 
-        if (activeTab == 3 && session.isLoggedIn) {
+        Spacer(Modifier.height(10.dp))
+
+        LiquidGlassSegmentedTabs(
+            tabs = innerTabs,
+            selectedIndex = if (isSearchMode) -1 else activeTab,
+            onSelect = { idx ->
+                isSearchMode = false
+                errorMsg = null
+                activeTab = idx
+            },
+            tagPrefix = "mal_subtab"
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        if (!isSearchMode && activeTab == TAB_MANGA) {
+            MangaTabSection(
+                session = session,
+                sessionStore = sessionStore,
+                bottomPadding = bottomPadding,
+                onRequestLogin = { triggerLogin() }
+            )
+            return@Column
+        }
+
+        if (!isSearchMode && activeTab == TAB_RANKING) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(MalAnimeRankingType.entries) { type ->
+                    FilterChip(
+                        selected = rankingType == type,
+                        onClick = { rankingType = type },
+                        label = { Text(type.label) },
+                        modifier = Modifier.testTag("mal_rank_type_${type.apiValue}")
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+
+        if (!isSearchMode && activeTab == TAB_SCHEDULE) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(MalScheduleDay.entries) { day ->
+                    val label = if (day == todayDay) "${day.label} (Hari Ini)" else day.label
+                    FilterChip(
+                        selected = selectedDay == day,
+                        onClick = { selectedDay = day },
+                        label = { Text(label) },
+                        modifier = Modifier.testTag("mal_schedule_day_${day.apiValue}")
+                    )
+                }
+            }
+            Text(
+                text = "Kalender MyAnimeList (JST) • waktu tayang otomatis dikonversi ke WIB",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+
+        if (!isSearchMode && activeTab == TAB_MY_LIST && session.isLoggedIn) {
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -539,7 +679,7 @@ fun AnimeListTab(bottomPadding: Dp) {
                 contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (activeTab == 3 && !session.isLoggedIn) {
+                if (!isSearchMode && activeTab == TAB_MY_LIST && !session.isLoggedIn) {
                     item {
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 20.dp) {
                             Column(
@@ -601,15 +741,23 @@ fun AnimeListTab(bottomPadding: Dp) {
                 } else if (currentList.isEmpty()) {
                     item {
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 20.dp) {
-                            Text(
-                                text = when (activeTab) {
-                                    2 -> "Ketik judul anime lalu tekan Cari di keyboard."
-                                    3 -> "Belum ada anime di kategori ini."
-                                    else -> "Data anime belum tersedia."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(
+                                    text = when {
+                                        isSearchMode -> "Tidak ditemukan hasil untuk \"$searchQuery\"."
+                                        activeTab == TAB_MY_LIST -> "Belum ada anime di kategori ini."
+                                        activeTab == TAB_SCHEDULE -> "Belum ada jadwal tayang cocok dengan kalender MyAnimeList untuk hari ${selectedDay.label}."
+                                        else -> "Data anime belum tersedia."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant
+                                )
+                                if (!isSearchMode && activeTab == TAB_SCHEDULE) {
+                                    OutlinedButton(onClick = { scope.launch { loadActiveTab(forceRefresh = true) } }) {
+                                        Text("Muat Ulang Jadwal")
+                                    }
+                                }
+                            }
                         }
                     }
                 } else {
@@ -619,29 +767,44 @@ fun AnimeListTab(bottomPadding: Dp) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val title = when (activeTab) {
-                                0 -> "Top Anime"
-                                1 -> {
+                            val title = if (isSearchMode) {
+                                "Hasil Pencarian (${currentList.size})"
+                            } else when (activeTab) {
+                                TAB_RANKING -> "Rangking Anime • ${rankingType.label}"
+                                TAB_CURRENT_SEASON -> {
                                     val (y, s) = MalEngine.currentSeason()
                                     "${MalEngine.seasonDisplayName(s)} $y"
                                 }
-                                2 -> "Hasil Pencarian (${currentList.size})"
+                                TAB_UPCOMING -> {
+                                    val (y, s) = MalEngine.nextSeason()
+                                    "Akan Datang • ${MalEngine.seasonDisplayName(s)} $y"
+                                }
+                                TAB_SCHEDULE -> "Jadwal ${selectedDay.label} (${currentList.size})"
                                 else -> "List Saya (${currentList.size})"
                             }
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
-                                color = cs.onSurfaceVariant
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Spacer(Modifier.width(8.dp))
                             LiquidGlassBadge(text = dataSource.label, color = cs.primary)
                         }
                     }
 
-                    items(currentList, key = { "${activeTab}_${it.id}" }) { anime ->
+                    itemsIndexed(
+                        items = currentList,
+                        key = { _, it -> "${if (isSearchMode) "search" else activeTab}_${rankingType.apiValue}_${selectedDay.apiValue}_${it.id}" }
+                    ) { index, anime ->
                         AnimeItemCard(
                             anime = anime,
                             showQuickIncrement = session.isLoggedIn && anime.myListStatus != null,
+                            rankingPosition = if (!isSearchMode && activeTab == TAB_RANKING) index + 1 else null,
+                            showBroadcast = !isSearchMode && activeTab == TAB_SCHEDULE,
                             onClick = {
                                 selectedAnime = anime
                                 scope.launch {
@@ -675,129 +838,6 @@ fun AnimeListTab(bottomPadding: Dp) {
                                 }
                             }
                         )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AnimeItemCard(
-    anime: MalAnimeItem,
-    showQuickIncrement: Boolean,
-    onClick: () -> Unit,
-    onQuickIncrementEp: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    LiquidGlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("mal_anime_card_${anime.id}"),
-        padding = 12.dp,
-        onClick = onClick
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(68.dp)
-                    .height(96.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(cs.surfaceVariant.copy(alpha = 0.65f))
-            ) {
-                if (!anime.imageUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = anime.imageUrl,
-                        contentDescription = "Poster ${anime.title}",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize()
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = anime.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (anime.meanScore != null && anime.meanScore > 0.0) {
-                        LiquidGlassBadge(
-                            text = String.format(Locale.US, "%.2f", anime.meanScore),
-                            color = Color(0xFFF59E0B),
-                            icon = Icons.Rounded.Star
-                        )
-                    }
-                    if (anime.rank != null && anime.rank > 0) {
-                        LiquidGlassBadge(text = "#${anime.rank}", color = cs.primary)
-                    }
-                    if (anime.displayMediaType.isNotBlank()) {
-                        LiquidGlassBadge(text = anime.displayMediaType, color = cs.secondary)
-                    }
-                }
-                val epLabel = if (anime.numEpisodes > 0) "${anime.numEpisodes} Ep" else "Ep ?"
-                val statusLabel = anime.displayAiringStatus.takeIf { it.isNotBlank() }?.let { " • $it" }.orEmpty()
-                Text(
-                    text = "$epLabel$statusLabel",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                anime.myListStatus?.let { st ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val userProgress = if (anime.numEpisodes > 0) {
-                            "${st.status.label} • ${st.numEpisodesWatched}/${anime.numEpisodes}"
-                        } else {
-                            "${st.status.label} • Ep ${st.numEpisodesWatched}"
-                        }
-                        Text(
-                            text = userProgress + if (st.score > 0) " • ★${st.score}" else "",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (showQuickIncrement && (anime.numEpisodes == 0 || st.numEpisodesWatched < anime.numEpisodes)) {
-                            Surface(
-                                onClick = onQuickIncrementEp,
-                                shape = RoundedCornerShape(10.dp),
-                                color = cs.primary.copy(alpha = 0.14f),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("mal_quick_ep_${anime.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Tambah 1 episode", tint = cs.primary, modifier = Modifier.size(14.dp))
-                                    Text("1 Ep", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = cs.primary)
-                                }
-                            }
-                        }
                     }
                 }
             }

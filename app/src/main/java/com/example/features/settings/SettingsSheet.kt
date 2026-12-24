@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -41,6 +40,7 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsSoccer
 import androidx.compose.material.icons.rounded.TableChart
@@ -56,6 +56,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,7 +73,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.HarmoniViewModel
 import com.example.core.data.DataBackupHelper
+import com.example.core.data.PdfExportHelper
 import com.example.core.notifications.AdzanSoundOption
 import com.example.core.notifications.NotificationHelper
 import com.example.core.utils.DisplayRefreshRateHelper
@@ -127,7 +128,6 @@ fun SettingsSheet(
     var showUserNameDialog by remember { mutableStateOf(false) }
     var showThemeColorDialog by remember { mutableStateOf(false) }
     var showCustomColorDialog by remember { mutableStateOf(false) }
-    var showGlassDialog by remember { mutableStateOf(false) }
     var showArabicFontDialog by remember { mutableStateOf(false) }
     var showReciterDialog by remember { mutableStateOf(false) }
     var showAdzanDialog by remember { mutableStateOf(false) }
@@ -147,32 +147,8 @@ fun SettingsSheet(
         DisplayRefreshRateHelper.getDisplayRefreshInfo(context)
     }
     val totalRecords = agenda.size + tasks.size + notes.size + journals.size + finances.size + savings.size
-    val city = remember(
-        settings.selectedCityId,
-        settings.useCustomLocation,
-        settings.customVillage,
-        settings.customDistrict,
-        settings.customRegency,
-        settings.customProvince,
-        settings.customLatitude,
-        settings.customLongitude,
-        settings.customUtcOffset
-    ) {
-        PrayerTimeCalculator.resolveActiveLocation(
-            cityId = settings.selectedCityId,
-            useCustomLocation = settings.useCustomLocation,
-            village = settings.customVillage,
-            district = settings.customDistrict,
-            regency = settings.customRegency,
-            province = settings.customProvince,
-            latitude = settings.customLatitude,
-            longitude = settings.customLongitude,
-            utcOffsetHours = settings.customUtcOffset
-        )
-    }
-
     val backupCount = notes.size + tasks.size + finances.size
-    val backupSubtitle = "${notes.size} catatan • ${tasks.size} tugas • ${finances.size} transaksi"
+    val backupSummary = "${notes.size} catatan • ${tasks.size} tugas • ${finances.size} transaksi • ${journals.size} jurnal"
 
     val exportAllJsonLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -252,6 +228,44 @@ fun SettingsSheet(
         }
     }
 
+    val exportFinancePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = PdfExportHelper.exportFinanceReportPdf(context, uri, finances)
+                res.onSuccess { count ->
+                    Toast.makeText(
+                        context,
+                        "PDF Laporan Keuangan tersimpan ($count transaksi)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, err.message ?: "Gagal ekspor PDF keuangan", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val exportNotesPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = PdfExportHelper.exportDailyNotesPdf(context, uri, journals, notes)
+                res.onSuccess { count ->
+                    Toast.makeText(
+                        context,
+                        "PDF Catatan Harian tersimpan ($count item)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, err.message ?: "Gagal ekspor PDF catatan", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -302,347 +316,488 @@ fun SettingsSheet(
 
             // TAMPILAN
             SettingsSectionLabel("TAMPILAN")
-            LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 4.dp) {
-                // Mode Tema chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ThemeMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = settings.themeMode == mode,
-                            onClick = { viewModel.setThemeMode(mode) },
-                            label = { Text(mode.label, maxLines = 1) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("theme_mode_${mode.name.lowercase()}")
-                        )
-                    }
-                }
-                SettingsDivider()
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Gaya Tema",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = cs.onSurface
-                    )
-                    val isDarkUi = LocalLiquidGlassConfig.current.isDark
-                    LazyRow(
+            val isDarkUi = LocalLiquidGlassConfig.current.isDark
+            val glassStyles = remember {
+                listOf(
+                    UiStyle.LIQUID_GLASS,
+                    UiStyle.AURORA_GRADIENT,
+                    UiStyle.MINIMALISM,
+                    UiStyle.GLASSMORPHISM,
+                    UiStyle.CLAYMORPHISM
+                )
+            }
+            val glassActive = !settings.liteMode && settings.uiStyle != UiStyle.MINIMALISM
+            val appliedHz = refreshInfo.resolveAppliedHz(settings.targetRefreshRateHz)
+            val matchedPreset = if (settings.useCustomThemeColor) {
+                themeColorPresets.firstOrNull { it.argb == settings.customThemeColor }
+            } else null
+            val themeColorLabel = when {
+                matchedPreset != null -> matchedPreset.name
+                settings.useCustomThemeColor -> String.format(Locale.US, "#%06X", 0xFFFFFFL and settings.customThemeColor)
+                settings.dynamicColor -> "Wallpaper"
+                else -> "Default Teal"
+            }
+
+            // Unified compact card: Mode Tema, Gaya Tema (Material You incl. Dynamic Color / Liquid Glass),
+            // Palet Warna, Animasi Halus, Intensitas, Mode Ringan, Label Nav & Refresh
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 10.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Mode Tema chips
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(UiStyle.entries, key = { it.key }) { style ->
-                            val selected = settings.uiStyle == style
-                            val previewBg: Brush = when (style) {
-                                UiStyle.LIQUID_GLASS -> Brush.linearGradient(
-                                    listOf(cs.primary.copy(alpha = 0.45f), Color.White.copy(alpha = if (isDarkUi) 0.18f else 0.72f), cs.secondary.copy(alpha = 0.36f))
-                                )
-                                UiStyle.AURORA_GRADIENT -> Brush.linearGradient(
-                                    listOf(cs.primary, cs.secondary, cs.tertiary)
-                                )
-                                UiStyle.MINIMALISM -> Brush.linearGradient(
-                                    listOf(cs.surfaceContainerHigh, cs.surfaceContainerHigh)
-                                )
-                                UiStyle.GLASSMORPHISM -> Brush.linearGradient(
-                                    listOf(Color.White.copy(alpha = if (isDarkUi) 0.32f else 0.85f), cs.primary.copy(alpha = 0.25f))
-                                )
-                                UiStyle.CLAYMORPHISM -> Brush.linearGradient(
-                                    listOf(if (isDarkUi) Color(0xFF28324B) else Color.White, cs.primary.copy(alpha = 0.38f))
-                                )
-                            }
-                            Column(
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                label = {
+                                    Text(
+                                        mode.label,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
                                 modifier = Modifier
-                                    .width(126.dp)
-                                    .minimumInteractiveComponentSize()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(
-                                        if (selected) cs.primary.copy(alpha = if (isDarkUi) 0.24f else 0.14f)
-                                        else if (isDarkUi) Color.White.copy(alpha = 0.05f)
-                                        else cs.surfaceContainerHigh.copy(alpha = 0.65f)
+                                    .weight(1f)
+                                    .testTag("theme_mode_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+
+                    // Gaya Tema selector (2 options: Material You + Dynamic Color & Liquid Glass)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Gaya Tema",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = settings.uiStyle.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        // Restored Gaya Tema strip (all 5 styles)
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(glassStyles, key = { it.key }) { style ->
+                                val selected = settings.uiStyle == style
+                                val previewBg: Brush = when (style) {
+                                    UiStyle.LIQUID_GLASS -> Brush.linearGradient(
+                                        listOf(
+                                            cs.primary.copy(alpha = 0.48f),
+                                            Color.White.copy(alpha = if (isDarkUi) 0.18f else 0.78f),
+                                            cs.secondary.copy(alpha = 0.38f)
+                                        )
                                     )
-                                    .border(
-                                        width = if (selected) 1.5.dp else 1.dp,
-                                        color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.45f),
-                                        shape = RoundedCornerShape(16.dp)
+                                    UiStyle.AURORA_GRADIENT -> Brush.linearGradient(
+                                        listOf(
+                                            cs.primary.copy(alpha = 0.72f),
+                                            cs.tertiary.copy(alpha = 0.65f),
+                                            cs.secondary.copy(alpha = 0.68f)
+                                        )
                                     )
-                                    .clickable { viewModel.setUiStyle(style) }
-                                    .padding(10.dp)
-                                    .testTag("ui_style_${style.key}"),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    UiStyle.GLASSMORPHISM -> Brush.linearGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = if (isDarkUi) 0.24f else 0.88f),
+                                            cs.primaryContainer.copy(alpha = 0.58f),
+                                            Color.White.copy(alpha = if (isDarkUi) 0.12f else 0.72f)
+                                        )
+                                    )
+                                    UiStyle.CLAYMORPHISM -> Brush.linearGradient(
+                                        listOf(
+                                            cs.secondaryContainer,
+                                            cs.primaryContainer
+                                        )
+                                    )
+                                    UiStyle.MINIMALISM -> Brush.linearGradient(
+                                        listOf(cs.primaryContainer, cs.surfaceContainerHigh)
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .width(126.dp)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (selected) cs.primary.copy(alpha = if (isDarkUi) 0.22f else 0.12f)
+                                            else cs.surfaceContainerHigh.copy(alpha = if (isDarkUi) 0.38f else 0.65f)
+                                        )
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.40f),
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { viewModel.setUiStyle(style) }
+                                        .padding(horizontal = 9.dp, vertical = 8.dp)
+                                        .testTag("ui_style_${style.key}"),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(width = 34.dp, height = 16.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(previewBg)
+                                                .border(1.dp, Color.White.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "${style.label} aktif",
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = style.label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (selected) cs.primary else cs.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = style.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        // Compact unified panel: Material You (co-enabled with any Gaya Tema),
+                        // Palet Warna, Animasi Halus, Intensitas, plus Mode Ringan / Label Nav / Refresh
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(cs.surfaceContainerHigh.copy(alpha = if (isDarkUi) 0.42f else 0.55f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("settings_glass_row"),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            // 0. Material You (Warna Dinamis) — can stay ON with Liquid Glass or any style
+                            val materialYouOn = settings.dynamicColor && !settings.useCustomThemeColor
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { viewModel.setDynamicColor(!materialYouOn) }
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = 40.dp, height = 22.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(previewBg)
-                                            .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.Wallpaper,
+                                        contentDescription = null,
+                                        tint = if (materialYouOn) cs.primary else cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = "${style.label} aktif",
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(16.dp)
+                                    Column {
+                                        Text(
+                                            text = "Material You",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            color = cs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (materialYouOn) "Warna wallpaper aktif bersama gaya" else "Ikuti warna wallpaper",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Text(
-                                    text = style.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) cs.primary else cs.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = style.subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                Switch(
+                                    checked = materialYouOn,
+                                    onCheckedChange = { viewModel.setDynamicColor(it) },
+                                    modifier = Modifier.testTag("settings_dynamic_color_switch")
                                 )
                             }
-                        }
-                    }
-                }
-                SettingsDivider()
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.Wallpaper,
-                    title = "Material You",
-                    subtitle = "Ikuti warna wallpaper",
-                    checked = settings.dynamicColor,
-                    tag = "settings_dynamic_color_switch",
-                    onCheckedChange = { viewModel.setDynamicColor(it) }
-                )
-                SettingsDivider()
-                val matchedPreset = if (settings.useCustomThemeColor) {
-                    themeColorPresets.firstOrNull { it.argb == settings.customThemeColor }
-                } else null
-                val themeColorLabel = when {
-                    matchedPreset != null -> "${matchedPreset.name} • Glass"
-                    settings.useCustomThemeColor -> String.format(Locale.US, "#%06X", 0xFFFFFFL and settings.customThemeColor)
-                    settings.dynamicColor -> "Otomatis (Wallpaper)"
-                    else -> "Default Teal"
-                }
-                SettingsRowItem(
-                    icon = Icons.Rounded.Palette,
-                    title = "Palet Warna Liquid Glass",
-                    subtitle = themeColorLabel,
-                    tag = "settings_theme_color_row",
-                    trailing = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
+
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+
+                            // 1. Palet Warna (compact)
+                            Row(
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (settings.useCustomThemeColor) Color(settings.customThemeColor) else cs.primary
-                                    )
-                                    .border(1.dp, cs.outlineVariant, CircleShape)
-                            )
-                            Icon(
-                                Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = cs.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    },
-                    onClick = { showThemeColorDialog = true }
-                )
-                // Direct translucent glass palette chips (Emerald, Amethyst, Sunset, Ocean, etc.)
-                val glassConfig = LocalLiquidGlassConfig.current
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    items(themeColorPresets, key = { it.name }) { preset ->
-                        val isSelected = settings.useCustomThemeColor && settings.customThemeColor == preset.argb
-                        val pColor = Color(preset.argb)
-                        val sColor = Color(preset.secondaryArgb)
-                        val cardBg = if (isSelected) {
-                            pColor.copy(alpha = if (glassConfig.isDark) 0.28f else 0.16f)
-                        } else {
-                            if (glassConfig.isDark) Color.White.copy(alpha = 0.06f)
-                            else cs.surfaceContainerHigh.copy(alpha = 0.72f)
-                        }
-                        val cardBorder = if (isSelected) {
-                            pColor.copy(alpha = if (glassConfig.isDark) 0.85f else 0.65f)
-                        } else {
-                            cs.outlineVariant.copy(alpha = 0.38f)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(cardBg)
-                                .border(if (isSelected) 1.5.dp else 1.dp, cardBorder, RoundedCornerShape(16.dp))
-                                .clickable { viewModel.setCustomThemeColor(preset.argb) }
-                                .padding(horizontal = 11.dp, vertical = 8.dp)
-                                .testTag("palette_chip_${preset.name.lowercase(Locale.US)}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(pColor, sColor)))
-                                    .border(1.dp, Color.White.copy(alpha = 0.72f), CircleShape),
-                                contentAlignment = Alignment.Center
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showThemeColorDialog = true }
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("settings_theme_color_row"),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (isSelected) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = "${preset.name} aktif",
-                                        tint = if (pColor.luminance() > 0.45f) Color(0xFF0F172A) else Color.White,
-                                        modifier = Modifier.size(13.dp)
+                                        imageVector = Icons.Rounded.Palette,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Palet Warna",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = cs.onSurface
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = themeColorLabel,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (settings.useCustomThemeColor) Color(settings.customThemeColor) else cs.primary
+                                            )
+                                            .border(1.dp, cs.outlineVariant, CircleShape)
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = cs.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
-                            Text(
-                                text = preset.name,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (isSelected) cs.onSurface else cs.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
-                SettingsDivider()
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.Speed,
-                    title = "Mode Ringan",
-                    subtitle = if (settings.liteMode) {
-                        "Aktif • Tanpa animasi & efek transparan"
-                    } else {
-                        "Ramah HP midrange & entry-level"
-                    },
-                    checked = settings.liteMode,
-                    tag = "settings_lite_mode_switch",
-                    onCheckedChange = { enabled ->
-                        viewModel.setLiteMode(enabled)
-                        Toast.makeText(
-                            context,
-                            if (enabled) "Mode Ringan diaktifkan" else "Mode Ringan dimatikan",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-                SettingsDivider()
-                val animLabel = if (settings.smoothAnimations) "Halus" else "Hemat"
-                SettingsRowItem(
-                    icon = Icons.Rounded.AutoAwesome,
-                    title = "Efek Kaca & Animasi",
-                    subtitle = if (settings.liteMode) {
-                        "Dinonaktifkan oleh Mode Ringan"
-                    } else {
-                        "${(settings.glassIntensity * 100).roundToInt()}% • $animLabel"
-                    },
-                    tag = "settings_glass_row",
-                    onClick = { showGlassDialog = true }
-                )
-                SettingsDivider()
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.MenuBook,
-                    title = "Label Menu Navigasi",
-                    subtitle = if (settings.navShowLabels) "Tampilkan ikon & info teks" else "Tampilkan ikon saja (ringkas)",
-                    checked = settings.navShowLabels,
-                    tag = "settings_nav_labels_switch",
-                    onCheckedChange = { viewModel.setNavShowLabels(it) }
-                )
-                SettingsDivider()
-                val appliedHz = refreshInfo.resolveAppliedHz(settings.targetRefreshRateHz)
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.Bolt,
-                    title = "Aktifkan Refresh Rate",
-                    subtitle = if (settings.refreshRateEnabled) {
-                        "Target ${settings.targetRefreshRateHz} fps • Layar maks ${refreshInfo.maxSupportedHz} Hz"
-                    } else {
-                        "Otomatis sistem • Layar maks ${refreshInfo.maxSupportedHz} Hz"
-                    },
-                    checked = settings.refreshRateEnabled,
-                    tag = "settings_refresh_rate_switch",
-                    onCheckedChange = { enabled ->
-                        viewModel.setRefreshRateEnabled(enabled)
-                        Toast.makeText(
-                            context,
-                            if (enabled) "Refresh rate ${refreshInfo.resolveAppliedHz(settings.targetRefreshRateHz)} fps diaktifkan"
-                            else "Refresh rate dikembalikan ke otomatis sistem",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                )
-                AnimatedVisibility(visible = settings.refreshRateEnabled) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            DisplayRefreshRateHelper.SELECTABLE_RATES.forEach { hz ->
-                                FilterChip(
-                                    selected = settings.targetRefreshRateHz == hz,
-                                    onClick = {
-                                        viewModel.setTargetRefreshRateHz(hz)
-                                        val actual = refreshInfo.resolveAppliedHz(hz)
-                                        Toast.makeText(
-                                            context,
-                                            if (hz > refreshInfo.maxSupportedHz) {
-                                                "Layar maks ${refreshInfo.maxSupportedHz} Hz — diterapkan $actual fps"
-                                            } else {
-                                                "Refresh rate diatur ke $actual fps"
-                                            },
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    label = {
+
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+
+                            // 2. Animasi Halus (compact)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = !settings.liteMode) {
+                                        viewModel.setSmoothAnimations(!settings.smoothAnimations)
+                                    }
+                                    .padding(horizontal = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Animasi Halus",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = if (settings.liteMode) cs.onSurfaceVariant else cs.onSurface
+                                    )
+                                    if (settings.liteMode) {
                                         Text(
-                                            text = "$hz fps",
-                                            maxLines = 1
+                                            text = "Nonaktif di Mode Ringan",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant
                                         )
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("refresh_rate_${hz}")
+                                    }
+                                }
+                                Switch(
+                                    checked = !settings.liteMode && settings.smoothAnimations,
+                                    enabled = !settings.liteMode,
+                                    onCheckedChange = { viewModel.setSmoothAnimations(it) },
+                                    modifier = Modifier.testTag("settings_smooth_anim_switch")
                                 )
                             }
-                        }
-                        if (settings.targetRefreshRateHz > refreshInfo.maxSupportedHz) {
-                            Text(
-                                text = "Layar HP ini mendukung hingga ${refreshInfo.maxSupportedHz} Hz (aktif: $appliedHz Hz).",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 2.dp)
+
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.25f))
+
+                            // 3. Intensitas (compact slider row)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Intensitas",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (glassActive) cs.onSurface else cs.onSurfaceVariant,
+                                    modifier = Modifier.width(68.dp)
+                                )
+                                Slider(
+                                    value = settings.glassIntensity,
+                                    onValueChange = { viewModel.setGlassIntensity(it) },
+                                    valueRange = 0.25f..1.0f,
+                                    enabled = glassActive,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_glass_slider")
+                                )
+                                Text(
+                                    text = when {
+                                        settings.liteMode -> "Ringan"
+                                        !glassActive -> "Off"
+                                        else -> "${(settings.glassIntensity * 100).roundToInt()}%"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (glassActive) cs.primary else cs.onSurfaceVariant,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.width(42.dp)
+                                )
+                            }
+
+                            HorizontalDivider(
+                                color = cs.outlineVariant.copy(alpha = 0.25f),
+                                modifier = Modifier.padding(bottom = 4.dp)
                             )
+
+                            // 4. Compact 3-column toggles: Mode Ringan | Label Nav | Refresh
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CompactThemeToggleTile(
+                                    icon = Icons.Rounded.Speed,
+                                    label = "Mode Ringan",
+                                    status = if (settings.liteMode) "Aktif" else "Off",
+                                    active = settings.liteMode,
+                                    isDarkUi = isDarkUi,
+                                    tag = "settings_lite_mode_switch",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        val enabled = !settings.liteMode
+                                        viewModel.setLiteMode(enabled)
+                                        Toast.makeText(
+                                            context,
+                                            if (enabled) "Mode Ringan diaktifkan" else "Mode Ringan dimatikan",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                                CompactThemeToggleTile(
+                                    icon = Icons.Rounded.MenuBook,
+                                    label = "Label Nav",
+                                    status = if (settings.navShowLabels) "Teks" else "Ikon",
+                                    active = settings.navShowLabels,
+                                    isDarkUi = isDarkUi,
+                                    tag = "settings_nav_labels_switch",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { viewModel.setNavShowLabels(!settings.navShowLabels) }
+                                )
+                                CompactThemeToggleTile(
+                                    icon = Icons.Rounded.Bolt,
+                                    label = "Refresh",
+                                    status = if (settings.refreshRateEnabled) "$appliedHz Hz" else "Auto",
+                                    active = settings.refreshRateEnabled,
+                                    isDarkUi = isDarkUi,
+                                    tag = "settings_refresh_rate_switch",
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        val enabled = !settings.refreshRateEnabled
+                                        viewModel.setRefreshRateEnabled(enabled)
+                                        Toast.makeText(
+                                            context,
+                                            if (enabled) "Refresh rate ${refreshInfo.resolveAppliedHz(settings.targetRefreshRateHz)} fps diaktifkan"
+                                            else "Refresh rate dikembalikan ke otomatis sistem",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                )
+                            }
+
+                            AnimatedVisibility(visible = settings.refreshRateEnabled) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp, bottom = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        DisplayRefreshRateHelper.SELECTABLE_RATES.forEach { hz ->
+                                            FilterChip(
+                                                selected = settings.targetRefreshRateHz == hz,
+                                                onClick = {
+                                                    viewModel.setTargetRefreshRateHz(hz)
+                                                    val actual = refreshInfo.resolveAppliedHz(hz)
+                                                    Toast.makeText(
+                                                        context,
+                                                        if (hz > refreshInfo.maxSupportedHz) {
+                                                            "Layar maks ${refreshInfo.maxSupportedHz} Hz — diterapkan $actual fps"
+                                                        } else {
+                                                            "Refresh rate diatur ke $actual fps"
+                                                        },
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = "$hz fps",
+                                                        maxLines = 1,
+                                                        textAlign = TextAlign.Center,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("refresh_rate_${hz}")
+                                            )
+                                        }
+                                    }
+                                    if (settings.targetRefreshRateHz > refreshInfo.maxSupportedHz) {
+                                        Text(
+                                            text = "Maks layar ${refreshInfo.maxSupportedHz} Hz (aktif: $appliedHz Hz).",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            modifier = Modifier.padding(start = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -800,83 +955,144 @@ fun SettingsSheet(
                 )
             }
 
-            // DATA & CADANGAN
+            // DATA & CADANGAN (Compact 2-column grid)
             SettingsSectionLabel("DATA & CADANGAN")
-            LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 4.dp) {
-                SettingsRowItem(
-                    icon = Icons.Rounded.DataObject,
-                    title = "Ekspor Backup Lengkap (JSON)",
-                    subtitle = backupSubtitle,
-                    enabled = backupCount > 0,
-                    tag = "settings_export_all_json_btn",
-                    onClick = {
-                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                        exportAllJsonLauncher.launch("arc_backup_lengkap_$stamp.json")
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 10.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = backupSummary,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.DataObject,
+                            title = "Backup JSON",
+                            subtitle = "Catatan, tugas & uang",
+                            enabled = backupCount > 0,
+                            tag = "settings_export_all_json_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                exportAllJsonLauncher.launch("arc_backup_lengkap_$stamp.json")
+                            }
+                        )
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.TableChart,
+                            title = "Backup CSV",
+                            subtitle = "Catatan, tugas & uang",
+                            enabled = backupCount > 0,
+                            tag = "settings_export_all_csv_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                exportAllCsvLauncher.launch("arc_backup_lengkap_$stamp.csv")
+                            }
+                        )
                     }
-                )
-                SettingsDivider()
-                SettingsRowItem(
-                    icon = Icons.Rounded.TableChart,
-                    title = "Ekspor Backup Lengkap (CSV)",
-                    subtitle = backupSubtitle,
-                    enabled = backupCount > 0,
-                    tag = "settings_export_all_csv_btn",
-                    onClick = {
-                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                        exportAllCsvLauncher.launch("arc_backup_lengkap_$stamp.csv")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.PictureAsPdf,
+                            title = "PDF Keuangan",
+                            subtitle = "${finances.size} transaksi • A4",
+                            enabled = finances.isNotEmpty(),
+                            tag = "settings_export_finance_pdf_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                exportFinancePdfLauncher.launch("arc_laporan_keuangan_$stamp.pdf")
+                            }
+                        )
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.PictureAsPdf,
+                            title = "PDF Catatan",
+                            subtitle = "${journals.size} jurnal • ${notes.size} note",
+                            enabled = journals.isNotEmpty() || notes.isNotEmpty(),
+                            tag = "settings_export_notes_pdf_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                exportNotesPdfLauncher.launch("arc_catatan_harian_$stamp.pdf")
+                            }
+                        )
                     }
-                )
-                SettingsDivider()
-                SettingsRowItem(
-                    icon = Icons.Rounded.Download,
-                    title = "Ekspor CSV Keuangan",
-                    subtitle = "${finances.size} transaksi",
-                    enabled = finances.isNotEmpty(),
-                    tag = "settings_export_csv_btn",
-                    onClick = {
-                        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-                        exportCsvLauncher.launch("arc_keuangan_$stamp.csv")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.Download,
+                            title = "Ekspor CSV",
+                            subtitle = "Keuangan (${finances.size})",
+                            enabled = finances.isNotEmpty(),
+                            tag = "settings_export_csv_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+                                exportCsvLauncher.launch("arc_keuangan_$stamp.csv")
+                            }
+                        )
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.UploadFile,
+                            title = "Impor CSV",
+                            subtitle = "Pulihkan keuangan",
+                            tag = "settings_import_csv_btn",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                importCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                            }
+                        )
                     }
-                )
-                SettingsDivider()
-                SettingsRowItem(
-                    icon = Icons.Rounded.UploadFile,
-                    title = "Impor CSV Keuangan",
-                    subtitle = "Pulihkan dari file CSV",
-                    tag = "settings_import_csv_btn",
-                    onClick = {
-                        importCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*"))
+                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.35f))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showResetConfirm = true }
+                            .padding(horizontal = 8.dp, vertical = 6.dp)
+                            .testTag("settings_clear_data_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteForever,
+                                contentDescription = null,
+                                tint = ExpenseRose,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                text = "Hapus Semua Data",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = ExpenseRose
+                            )
+                        }
+                        Text(
+                            text = "$totalRecords item",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant
+                        )
                     }
-                )
-                SettingsDivider()
-                SettingsRowItem(
-                    icon = Icons.Rounded.DeleteForever,
-                    title = "Hapus Semua Data",
-                    subtitle = "$totalRecords catatan lokal",
-                    tint = ExpenseRose,
-                    tag = "settings_clear_data_row",
-                    onClick = { showResetConfirm = true }
-                )
+                }
             }
 
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Arc. • Data 100% lokal di perangkat\nLokasi solat: ${city.fullRegionLabel}",
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Arc. by bolynohara",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.primary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_brand_footer")
+            // TENTANG APLIKASI & UPDATE GITHUB
+            AboutAppSection(
+                viewModel = viewModel,
+                settings = settings
             )
         }
     }
@@ -915,16 +1131,6 @@ fun SettingsSheet(
                 Toast.makeText(context, "Warna tema diterapkan: $hex", Toast.LENGTH_SHORT).show()
             },
             onDismiss = { showCustomColorDialog = false }
-        )
-    }
-
-    if (showGlassDialog) {
-        GlassEffectDialog(
-            glassIntensity = settings.glassIntensity,
-            smoothAnimations = settings.smoothAnimations,
-            onGlassIntensityChange = { viewModel.setGlassIntensity(it) },
-            onSmoothAnimationsChange = { viewModel.setSmoothAnimations(it) },
-            onDismiss = { showGlassDialog = false }
         )
     }
 
@@ -980,7 +1186,7 @@ fun SettingsSheet(
 }
 
 @Composable
-private fun SettingsSectionLabel(text: String) {
+internal fun SettingsSectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -990,7 +1196,7 @@ private fun SettingsSectionLabel(text: String) {
 }
 
 @Composable
-private fun SettingsDivider() {
+internal fun SettingsDivider() {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
         modifier = Modifier.padding(start = 52.dp, end = 12.dp)
@@ -998,7 +1204,7 @@ private fun SettingsDivider() {
 }
 
 @Composable
-private fun SettingsRowItem(
+internal fun SettingsRowItem(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
@@ -1067,7 +1273,7 @@ private fun SettingsRowItem(
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
@@ -1123,6 +1329,121 @@ private fun SettingsSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = if (tag != null) Modifier.testTag(tag) else Modifier
+        )
+    }
+}
+
+@Composable
+private fun CompactDataActionTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    tag: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val contentAlpha = if (enabled) 1f else 0.45f
+    Row(
+        modifier = modifier
+            .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(cs.surfaceContainerHigh.copy(alpha = 0.55f))
+            .border(
+                width = 1.dp,
+                color = cs.outlineVariant.copy(alpha = 0.28f),
+                shape = RoundedCornerShape(14.dp)
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(cs.primary.copy(alpha = 0.12f * contentAlpha)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = cs.primary.copy(alpha = contentAlpha),
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = cs.onSurface.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant.copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactThemeToggleTile(
+    icon: ImageVector,
+    label: String,
+    status: String,
+    active: Boolean,
+    isDarkUi: Boolean,
+    tag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .heightIn(min = 54.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (active) cs.primary.copy(alpha = if (isDarkUi) 0.22f else 0.13f)
+                else cs.surface.copy(alpha = if (isDarkUi) 0.30f else 0.65f)
+            )
+            .border(
+                width = if (active) 1.25.dp else 1.dp,
+                color = if (active) cs.primary.copy(alpha = 0.65f) else cs.outlineVariant.copy(alpha = 0.30f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 7.dp)
+            .testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = if (active) cs.primary else cs.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (active) cs.primary else cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = status,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) cs.primary else cs.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

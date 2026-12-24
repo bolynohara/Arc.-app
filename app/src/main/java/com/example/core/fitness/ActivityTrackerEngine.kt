@@ -7,6 +7,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import com.example.core.data.ActivityRecord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -132,11 +133,14 @@ object ActivityTrackerEngine {
     val state: StateFlow<TrackingSessionState> = _state.asStateFlow()
 
     private var timerJob: Job? = null
+    private var appContext: Context? = null
     private var locationManager: LocationManager? = null
     private var locationListener: LocationListener? = null
     private var lastValidLocation: Location? = null
     private var lastElevationSmoothed: Double? = null
     private var lastMovingWallMillis: Long = 0L
+    private var lastTimerTickRealtimeMs: Long = 0L
+    private var accumulatedActiveMillis: Long = 0L
     private var nextSplitKm: Int = 1
     private var lastSplitElapsedSec: Long = 0L
     private var lastSplitElevationGain: Double = 0.0
@@ -165,12 +169,15 @@ object ActivityTrackerEngine {
         if (current.isTracking) return
 
         val appCtx = context.applicationContext
+        appContext = appCtx
         lastValidLocation = null
         lastElevationSmoothed = null
         nextSplitKm = 1
         lastSplitElapsedSec = 0L
         lastSplitElevationGain = 0.0
         lastMovingWallMillis = System.currentTimeMillis()
+        lastTimerTickRealtimeMs = SystemClock.elapsedRealtime()
+        accumulatedActiveMillis = 0L
 
         val startTime = System.currentTimeMillis()
         val useGps = current.sportType.usesGpsByDefault
@@ -203,26 +210,45 @@ object ActivityTrackerEngine {
         }
 
         startTimerLoop()
+        ActivityTrackingService.start(appCtx)
     }
 
     fun pauseSession() {
         val current = _state.value
         if (!current.isTracking || current.isPaused) return
-        _state.update {
-            it.copy(isPaused = true, isAutoPaused = false, currentSpeedKmh = 0.0)
+        val nowRt = SystemClock.elapsedRealtime()
+        if (!current.isAutoPaused && lastTimerTickRealtimeMs > 0L) {
+            accumulatedActiveMillis += (nowRt - lastTimerTickRealtimeMs).coerceAtLeast(0L)
         }
+        lastTimerTickRealtimeMs = nowRt
+        _state.update {
+            it.copy(
+                isPaused = true,
+                isAutoPaused = false,
+                currentSpeedKmh = 0.0,
+                activeDurationSec = accumulatedActiveMillis / 1000L
+            )
+        }
+        appContext?.let { ActivityTrackingService.notifyUpdate(it) }
     }
 
     @SuppressLint("MissingPermission")
     fun resumeSession(context: Context, hasLocationPermission: Boolean) {
         val current = _state.value
         if (!current.isTracking || !current.isPaused) return
+        val appCtx = context.applicationContext
+        appContext = appCtx
         lastValidLocation = null
         lastMovingWallMillis = System.currentTimeMillis()
+        lastTimerTickRealtimeMs = SystemClock.elapsedRealtime()
         _state.update { it.copy(isPaused = false, isAutoPaused = false) }
         if (current.sportType.usesGpsByDefault && hasLocationPermission && locationListener == null) {
-            attachLocationListener(context.applicationContext)
+            attachLocationListener(appCtx)
         }
+        if (timerJob?.isActive != true) {
+            startTimerLoop()
+        }
+        ActivityTrackingService.start(appCtx)
     }
 
     fun discardSession() {
@@ -231,6 +257,8 @@ object ActivityTrackerEngine {
         timerJob = null
         lastValidLocation = null
         lastElevationSmoothed = null
+        lastTimerTickRealtimeMs = 0L
+        accumulatedActiveMillis = 0L
         val keepSport = _state.value.sportType
         val keepAutoPause = _state.value.autoPauseEnabled
         val keepWeight = _state.value.weightKg
@@ -239,6 +267,7 @@ object ActivityTrackerEngine {
             autoPauseEnabled = keepAutoPause,
             weightKg = keepWeight
         )
+        appContext?.let { ActivityTrackingService.stop(it) }
     }
 
     fun buildRecordAndReset(title: String, note: String): ActivityRecord {
@@ -264,10 +293,18 @@ object ActivityTrackerEngine {
 
     private fun startTimerLoop() {
         timerJob?.cancel()
+        lastTimerTickRealtimeMs = SystemClock.elapsedRealtime()
         timerJob = scope.launch {
             while (_state.value.isTracking) {
                 delay(1000L)
                 val s = _state.value
+                val nowRt = SystemClock.elapsedRealtime()
+                val deltaRt = if (lastTimerTickRealtimeMs > 0L) {
+                    (nowRt - lastTimerTickRealtimeMs).coerceIn(0L, 60_000L)
+                } else {
+                    1000L
+                }
+                lastTimerTickRealtimeMs = nowRt
                 if (!s.isTracking || s.isPaused) continue
 
                 val nowMs = System.currentTimeMillis()
@@ -282,10 +319,12 @@ object ActivityTrackerEngine {
                         _state.update { it.copy(isAutoPaused = true, currentSpeedKmh = 0.0) }
                     }
                 } else {
+                    accumulatedActiveMillis += deltaRt
+                    val newElapsedSec = accumulatedActiveMillis / 1000L
                     _state.update {
                         it.copy(
                             isAutoPaused = false,
-                            activeDurationSec = it.activeDurationSec + 1L
+                            activeDurationSec = newElapsedSec
                         )
                     }
                 }

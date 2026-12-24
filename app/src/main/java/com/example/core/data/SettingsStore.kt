@@ -73,8 +73,8 @@ data class UserSettings(
     val navShowLabels: Boolean = true,
     val refreshRateEnabled: Boolean = true,
     val targetRefreshRateHz: Int = 120,
-    val homeHeroBgMode: String = "minimal", // minimal, haramain, anime_*, football_*, custom
-    val uiStyle: UiStyle = UiStyle.LIQUID_GLASS,
+    val homeHeroBgMode: String = "minimal", // minimal, haramain, custom
+    val uiStyle: UiStyle = UiStyle.MINIMALISM,
     val homeHeroCustomImagePath: String = "",
     val selectedCityId: String = "ciawi_tasikmalaya",
     val hasSelectedLocation: Boolean = false,
@@ -122,7 +122,9 @@ data class UserSettings(
     val footballApiAsEnabled: Boolean = true,
     val footballApiMasterEnabled: Boolean = false,
     val footballApiPasscodeHash: String = "",
-    val footballApiPasscodeSalt: String = ""
+    val footballApiPasscodeSalt: String = "",
+    val githubUpdateRepo: String = "",
+    val githubAutoUpdateEnabled: Boolean = true
 )
 
 class SettingsStore(private val context: Context) {
@@ -188,6 +190,8 @@ class SettingsStore(private val context: Context) {
         val FOOTBALL_API_MASTER_ENABLED = booleanPreferencesKey("football_api_master_enabled")
         val FOOTBALL_API_PASSCODE_HASH = stringPreferencesKey("football_api_passcode_hash")
         val FOOTBALL_API_PASSCODE_SALT = stringPreferencesKey("football_api_passcode_salt")
+        val GITHUB_UPDATE_REPO = stringPreferencesKey("github_update_repo")
+        val GITHUB_AUTO_UPDATE_ENABLED = booleanPreferencesKey("github_auto_update_enabled")
     }
 
     val settingsFlow: Flow<UserSettings> = context.harmoniDataStore.data.map { prefs ->
@@ -211,12 +215,7 @@ class SettingsStore(private val context: Context) {
                 if (it == 60 || it == 90 || it == 120) it else 120
             },
             homeHeroBgMode = (prefs[Keys.HOME_HERO_BG_MODE] ?: "minimal").let {
-                when (it) {
-                    "anime" -> "anime_tokyo"
-                    "football" -> "football_striker"
-                    in VALID_HERO_BG_MODES -> it
-                    else -> "minimal"
-                }
+                if (it in VALID_HERO_BG_MODES) it else "minimal"
             },
             uiStyle = UiStyle.fromKey(prefs[Keys.UI_STYLE]),
             homeHeroCustomImagePath = prefs[Keys.HOME_HERO_CUSTOM_IMAGE_PATH] ?: "",
@@ -266,7 +265,9 @@ class SettingsStore(private val context: Context) {
             footballApiAsEnabled = prefs[Keys.FOOTBALL_API_AS_ENABLED] ?: true,
             footballApiMasterEnabled = prefs[Keys.FOOTBALL_API_MASTER_ENABLED] ?: false,
             footballApiPasscodeHash = prefs[Keys.FOOTBALL_API_PASSCODE_HASH].orEmpty(),
-            footballApiPasscodeSalt = prefs[Keys.FOOTBALL_API_PASSCODE_SALT].orEmpty()
+            footballApiPasscodeSalt = prefs[Keys.FOOTBALL_API_PASSCODE_SALT].orEmpty(),
+            githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO].orEmpty(),
+            githubAutoUpdateEnabled = prefs[Keys.GITHUB_AUTO_UPDATE_ENABLED] ?: true
         )
     }
 
@@ -521,16 +522,18 @@ class SettingsStore(private val context: Context) {
         context.harmoniDataStore.edit { it[Keys.UI_STYLE] = style.key }
     }
 
+    suspend fun setGithubUpdateRepo(repo: String) {
+        context.harmoniDataStore.edit { it[Keys.GITHUB_UPDATE_REPO] = repo.trim() }
+    }
+
+    suspend fun setGithubAutoUpdateEnabled(enabled: Boolean) {
+        context.harmoniDataStore.edit { it[Keys.GITHUB_AUTO_UPDATE_ENABLED] = enabled }
+    }
+
     companion object {
         val VALID_HERO_BG_MODES: Set<String> = setOf(
             "minimal",
             "haramain",
-            "anime_tokyo",
-            "anime_sakura",
-            "anime_clouds",
-            "football_striker",
-            "football_stadium",
-            "football_freekick",
             "custom"
         )
     }

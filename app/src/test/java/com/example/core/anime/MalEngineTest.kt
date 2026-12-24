@@ -74,7 +74,15 @@ class MalEngineTest {
                     "status": "finished_airing",
                     "genres": [{ "id": 2, "name": "Adventure" }, { "id": 10, "name": "Fantasy" }],
                     "studios": [{ "id": 11, "name": "Madhouse" }],
-                    "start_season": { "year": 2023, "season": "fall" }
+                    "start_season": { "year": 2023, "season": "fall" },
+                    "num_list_users": 1050000,
+                    "num_scoring_users": 620000,
+                    "rating": "pg_13",
+                    "source": "manga",
+                    "average_episode_duration": 1440,
+                    "start_date": "2023-09-29",
+                    "end_date": "2024-03-22",
+                    "alternative_titles": { "en": "Frieren: Beyond Journey's End", "ja": "葬送のフリーレン" }
                   },
                   "list_status": {
                     "status": "completed",
@@ -99,6 +107,14 @@ class MalEngineTest {
         assertEquals(MalDataSource.MAL_API, item.source)
         assertEquals(listOf("Adventure", "Fantasy"), item.genres)
         assertEquals(listOf("Madhouse"), item.studios)
+        assertEquals(1050000, item.members)
+        assertEquals(620000, item.scoredBy)
+        assertEquals("PG-13 (Remaja 13+)", item.displayRating)
+        assertEquals("Manga", item.displaySource)
+        assertEquals("24 mnt/ep", item.duration)
+        assertEquals("2023-09-29 s/d 2024-03-22", item.airedString)
+        assertEquals("Frieren: Beyond Journey's End", item.alternativeTitleEn)
+        assertEquals("葬送のフリーレン", item.alternativeTitleJp)
     }
 
     @Test
@@ -118,7 +134,19 @@ class MalEngineTest {
                   "genres": [{ "name": "Action" }],
                   "studios": [{ "name": "Bones" }],
                   "year": 2009,
-                  "season": "spring"
+                  "season": "spring",
+                  "popularity": 3,
+                  "members": 3400000,
+                  "scored_by": 2100000,
+                  "favorites": 230000,
+                  "rating": "R - 17+ (violence & profanity)",
+                  "source": "Manga",
+                  "duration": "24 min per ep",
+                  "aired": { "string": "Apr 5, 2009 to Jul 4, 2010" },
+                  "title_english": "Fullmetal Alchemist: Brotherhood",
+                  "title_japanese": "鋼の錬金術師 FULLMETAL ALCHEMIST",
+                  "producers": [{ "name": "Aniplex" }],
+                  "licensors": [{ "name": "Funimation" }]
                 }
               ]
             }
@@ -131,6 +159,17 @@ class MalEngineTest {
         assertEquals(64, item.numEpisodes)
         assertEquals(MalDataSource.JIKAN, item.source)
         assertEquals("https://myanimelist.net/anime/5114", item.malUrl)
+        assertEquals(3, item.popularity)
+        assertEquals(3400000, item.members)
+        assertEquals(2100000, item.scoredBy)
+        assertEquals(230000, item.favorites)
+        assertEquals("R - 17+ (violence & profanity)", item.displayRating)
+        assertEquals("Manga", item.displaySource)
+        assertEquals("24 min per ep", item.duration)
+        assertEquals("Apr 5, 2009 to Jul 4, 2010", item.airedString)
+        assertEquals(listOf("Aniplex"), item.producers)
+        assertEquals(listOf("Funimation"), item.licensors)
+        assertEquals("鋼の錬金術師 FULLMETAL ALCHEMIST", item.alternativeTitleJp)
     }
 
     @Test
@@ -147,5 +186,139 @@ class MalEngineTest {
 
         cal.set(2026, Calendar.NOVEMBER, 20)
         assertEquals(2026 to "fall", MalEngine.currentSeason(cal))
+    }
+
+    @Test
+    fun nextSeasonWrapsYearFromFallToWinter() {
+        val cal = Calendar.getInstance()
+        cal.set(2026, Calendar.JANUARY, 15)
+        assertEquals(2026 to "spring", MalEngine.nextSeason(cal))
+
+        cal.set(2026, Calendar.MAY, 10)
+        assertEquals(2026 to "summer", MalEngine.nextSeason(cal))
+
+        cal.set(2026, Calendar.AUGUST, 2)
+        assertEquals(2026 to "fall", MalEngine.nextSeason(cal))
+
+        cal.set(2026, Calendar.DECEMBER, 24)
+        assertEquals(2027 to "winter", MalEngine.nextSeason(cal))
+    }
+
+    @Test
+    fun formatJstToWibConvertsHoursAccurately() {
+        assertEquals("21:00 WIB", MalEngine.formatJstToWib("23:00"))
+        assertEquals("16:30 WIB", MalEngine.formatJstToWib("18:30"))
+        assertEquals("22:30 WIB (H-1)", MalEngine.formatJstToWib("00:30"))
+        assertEquals("23:15 WIB (H-1)", MalEngine.formatJstToWib("01:15"))
+        assertEquals(null, MalEngine.formatJstToWib("Unknown"))
+    }
+
+    @Test
+    fun scheduleDayParsesPluralAndCalendarDays() {
+        assertEquals(MalScheduleDay.FRIDAY, MalScheduleDay.fromRawDay("Fridays"))
+        assertEquals(MalScheduleDay.SUNDAY, MalScheduleDay.fromRawDay("sunday"))
+        val cal = Calendar.getInstance()
+        cal.set(2026, Calendar.DECEMBER, 24) // Thursday
+        assertEquals(MalScheduleDay.THURSDAY, MalScheduleDay.today(cal))
+    }
+
+    @Test
+    fun parseMalAndJikanMangaResponsesMapFieldsCorrectly() {
+        val malRaw = """
+            {
+              "data": [
+                {
+                  "node": {
+                    "id": 2,
+                    "title": "Berserk",
+                    "main_picture": { "large": "https://cdn.myanimelist.net/berserk.jpg" },
+                    "mean": 9.47,
+                    "rank": 1,
+                    "num_chapters": 0,
+                    "num_volumes": 42,
+                    "media_type": "manga",
+                    "status": "currently_publishing",
+                    "genres": [{ "id": 1, "name": "Action" }],
+                    "authors": [{ "node": { "first_name": "Kentarou", "last_name": "Miura" } }]
+                  },
+                  "list_status": {
+                    "status": "reading",
+                    "score": 10,
+                    "num_chapters_read": 376,
+                    "num_volumes_read": 41
+                  }
+                }
+              ]
+            }
+        """.trimIndent()
+        val malItems = MalEngine.parseMalMangaListResponse(JSONObject(malRaw))
+        assertEquals(1, malItems.size)
+        assertEquals("Berserk", malItems[0].title)
+        assertEquals(42, malItems[0].numVolumes)
+        assertEquals(listOf("Kentarou Miura"), malItems[0].authors)
+        assertEquals(MalMangaReadStatus.READING, malItems[0].myListStatus?.status)
+        assertEquals(376, malItems[0].myListStatus?.numChaptersRead)
+        assertEquals("https://myanimelist.net/manga/2", malItems[0].malUrl)
+
+        val jikanRaw = """
+            {
+              "data": [
+                {
+                  "mal_id": 13,
+                  "title": "One Piece",
+                  "images": { "jpg": { "large_image_url": "https://cdn.myanimelist.net/op.jpg" } },
+                  "score": 9.22,
+                  "rank": 3,
+                  "chapters": null,
+                  "volumes": null,
+                  "type": "Manga",
+                  "status": "Publishing",
+                  "genres": [{ "name": "Adventure" }],
+                  "authors": [{ "name": "Oda, Eiichiro" }]
+                }
+              ]
+            }
+        """.trimIndent()
+        val jikanItems = MalEngine.parseJikanMangaListResponse(JSONObject(jikanRaw))
+        assertEquals(1, jikanItems.size)
+        assertEquals(13, jikanItems[0].id)
+        assertEquals(0, jikanItems[0].numChapters)
+        assertEquals(listOf("Oda, Eiichiro"), jikanItems[0].authors)
+        assertEquals(MalDataSource.JIKAN, jikanItems[0].source)
+    }
+
+    @Test
+    fun filterAndSortScheduleMatchesMalCalendarStrictlyAndSortsByTime() {
+        val mondayLate = MalAnimeItem(
+            id = 1, title = "Late", imageUrl = null,
+            broadcastDay = "Mondays", broadcastTime = "23:30"
+        )
+        val mondayEarly = MalAnimeItem(
+            id = 2, title = "Early", imageUrl = null,
+            broadcastDay = "monday", broadcastTime = "09:00"
+        )
+        val mondayDuplicate = mondayEarly.copy(title = "Early Dup")
+        val tuesdayShow = MalAnimeItem(
+            id = 3, title = "Wrong Day", imageUrl = null,
+            broadcastDay = "Tuesdays", broadcastTime = "18:00"
+        )
+        val missingDayShow = MalAnimeItem(
+            id = 4, title = "No Day", imageUrl = null,
+            broadcastDay = null, broadcastTime = "12:00"
+        )
+
+        val strict = MalEngine.filterAndSortScheduleForDay(
+            items = listOf(mondayLate, tuesdayShow, mondayEarly, mondayDuplicate, missingDayShow),
+            day = MalScheduleDay.MONDAY,
+            allowMissingBroadcastDay = false
+        )
+        assertEquals(listOf(2, 1), strict.map { it.id })
+
+        val lenient = MalEngine.filterAndSortScheduleForDay(
+            items = listOf(mondayLate, tuesdayShow, missingDayShow),
+            day = MalScheduleDay.MONDAY,
+            allowMissingBroadcastDay = true
+        )
+        assertEquals(listOf(4, 1), lenient.map { it.id })
     }
 }
