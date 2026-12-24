@@ -123,7 +123,7 @@ data class UserSettings(
     val footballApiMasterEnabled: Boolean = false,
     val footballApiPasscodeHash: String = "",
     val footballApiPasscodeSalt: String = "",
-    val githubUpdateRepo: String = "",
+    val githubUpdateRepo: String = com.example.core.update.GithubUpdateEngine.DEFAULT_REPO_SLUG,
     val githubAutoUpdateEnabled: Boolean = true
 )
 
@@ -266,7 +266,8 @@ class SettingsStore(private val context: Context) {
             footballApiMasterEnabled = prefs[Keys.FOOTBALL_API_MASTER_ENABLED] ?: false,
             footballApiPasscodeHash = prefs[Keys.FOOTBALL_API_PASSCODE_HASH].orEmpty(),
             footballApiPasscodeSalt = prefs[Keys.FOOTBALL_API_PASSCODE_SALT].orEmpty(),
-            githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO].orEmpty(),
+            githubUpdateRepo = prefs[Keys.GITHUB_UPDATE_REPO]?.takeIf { it.isNotBlank() }
+                ?: com.example.core.update.GithubUpdateEngine.DEFAULT_REPO_SLUG,
             githubAutoUpdateEnabled = prefs[Keys.GITHUB_AUTO_UPDATE_ENABLED] ?: true
         )
     }

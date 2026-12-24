@@ -3,6 +3,7 @@ package com.example.core.anime
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -35,6 +36,8 @@ class MalSessionStore(private val context: Context) {
         val PENDING_STATE = stringPreferencesKey("mal_pending_state")
         val PENDING_VERIFIER = stringPreferencesKey("mal_pending_verifier")
         val PENDING_CREATED_AT = longPreferencesKey("mal_pending_created_at")
+        val PENDING_USE_REDIRECT_URI = booleanPreferencesKey("mal_pending_use_redirect_uri")
+        val CUSTOM_CLIENT_ID = stringPreferencesKey("mal_custom_client_id")
     }
 
     val sessionFlow: Flow<MalSession> = context.malSessionDataStore.data.map { prefs ->
@@ -93,11 +96,17 @@ class MalSessionStore(private val context: Context) {
         }
     }
 
-    suspend fun savePendingOAuth(state: String, codeVerifier: String, createdAtEpochSec: Long) {
+    suspend fun savePendingOAuth(
+        state: String,
+        codeVerifier: String,
+        createdAtEpochSec: Long,
+        useRedirectUri: Boolean = true
+    ) {
         context.malSessionDataStore.edit { prefs ->
             prefs[Keys.PENDING_STATE] = state
             prefs[Keys.PENDING_VERIFIER] = codeVerifier
             prefs[Keys.PENDING_CREATED_AT] = createdAtEpochSec
+            prefs[Keys.PENDING_USE_REDIRECT_URI] = useRedirectUri
         }
     }
 
@@ -107,18 +116,38 @@ class MalSessionStore(private val context: Context) {
             result = MalPendingOAuth(
                 state = prefs[Keys.PENDING_STATE].orEmpty(),
                 codeVerifier = prefs[Keys.PENDING_VERIFIER].orEmpty(),
-                createdAtEpochSec = prefs[Keys.PENDING_CREATED_AT] ?: 0L
+                createdAtEpochSec = prefs[Keys.PENDING_CREATED_AT] ?: 0L,
+                useRedirectUri = prefs[Keys.PENDING_USE_REDIRECT_URI] ?: true
             )
             prefs.remove(Keys.PENDING_STATE)
             prefs.remove(Keys.PENDING_VERIFIER)
             prefs.remove(Keys.PENDING_CREATED_AT)
+            prefs.remove(Keys.PENDING_USE_REDIRECT_URI)
         }
         return result
     }
 
+    val customClientIdFlow: Flow<String> = context.malSessionDataStore.data.map { prefs ->
+        prefs[Keys.CUSTOM_CLIENT_ID].orEmpty().trim()
+    }
+
+    suspend fun getCustomClientId(): String = customClientIdFlow.first()
+
+    suspend fun saveCustomClientId(clientId: String) {
+        context.malSessionDataStore.edit { prefs ->
+            val cleaned = clientId.trim()
+            if (cleaned.isEmpty()) prefs.remove(Keys.CUSTOM_CLIENT_ID)
+            else prefs[Keys.CUSTOM_CLIENT_ID] = cleaned
+        }
+    }
+
     suspend fun clearSession() {
         context.malSessionDataStore.edit { prefs ->
+            val savedClientId = prefs[Keys.CUSTOM_CLIENT_ID]
             prefs.clear()
+            if (!savedClientId.isNullOrBlank()) {
+                prefs[Keys.CUSTOM_CLIENT_ID] = savedClientId
+            }
         }
     }
 }

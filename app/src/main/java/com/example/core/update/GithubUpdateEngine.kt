@@ -42,9 +42,9 @@ sealed class UpdateCheckResult {
 }
 
 object GithubUpdateEngine {
-    const val PRIVACY_POLICY_URL =
-        "https://www.termsfeed.com/live/0f01dba4-9944-40b8-ad84-239bb8145616"
-    const val REPO_HINT = "bolynohara/arc"
+    const val DEFAULT_REPO_SLUG = "bolynohara/Arc.-app"
+    const val REPO_HINT = DEFAULT_REPO_SLUG
+    const val ISSUE_REPORT_URL = "https://t.me/bolynohara"
 
     private const val GITHUB_API_BASE = "https://api.github.com"
     private const val GITHUB_WEB_BASE = "https://github.com"
@@ -86,8 +86,8 @@ object GithubUpdateEngine {
         return host == "github.com" ||
             host == "www.github.com" ||
             host == "objects.githubusercontent.com" ||
-            host == "termsfeed.com" ||
-            host == "www.termsfeed.com"
+            host == "t.me" ||
+            host == "www.t.me"
     }
 
     fun openExternalUrl(context: Context, rawUrl: String): Result<Unit> {

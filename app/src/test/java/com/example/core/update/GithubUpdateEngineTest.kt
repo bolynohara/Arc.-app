@@ -14,14 +14,14 @@ class GithubUpdateEngineTest {
 
     @Test
     fun normalizeRepoSlugAcceptsSlugAndGithubUrls() {
-        assertEquals("bolynohara/arc", GithubUpdateEngine.normalizeRepoSlug("bolynohara/arc"))
+        assertEquals("bolynohara/Arc.-app", GithubUpdateEngine.normalizeRepoSlug("bolynohara/Arc.-app"))
         assertEquals(
-            "bolynohara/arc",
-            GithubUpdateEngine.normalizeRepoSlug("https://github.com/bolynohara/arc.git")
+            "bolynohara/Arc.-app",
+            GithubUpdateEngine.normalizeRepoSlug("https://github.com/bolynohara/Arc.-app.git")
         )
         assertEquals(
-            "bolynohara/arc",
-            GithubUpdateEngine.normalizeRepoSlug("https://github.com/bolynohara/arc/releases")
+            "bolynohara/Arc.-app",
+            GithubUpdateEngine.normalizeRepoSlug("https://github.com/bolynohara/Arc.-app/releases")
         )
         assertNull(GithubUpdateEngine.normalizeRepoSlug("https://evil.example.com/owner/repo"))
         assertNull(GithubUpdateEngine.normalizeRepoSlug("invalid"))
@@ -30,12 +30,12 @@ class GithubUpdateEngineTest {
 
     @Test
     fun urlBuildersAndAllowlistWorkSecurely() {
-        assertEquals("https://github.com/bolynohara/arc", GithubUpdateEngine.sourceUrl("bolynohara/arc"))
-        assertEquals("https://github.com/bolynohara/arc/releases", GithubUpdateEngine.releasesUrl("bolynohara/arc"))
-        assertEquals("https://github.com/bolynohara/arc/issues", GithubUpdateEngine.issuesUrl("bolynohara/arc"))
-        assertTrue(GithubUpdateEngine.isAllowedExternalUrl(GithubUpdateEngine.PRIVACY_POLICY_URL))
-        assertTrue(GithubUpdateEngine.isAllowedExternalUrl("https://github.com/bolynohara/arc/releases/download/v1.1/app.apk"))
-        assertFalse(GithubUpdateEngine.isAllowedExternalUrl("http://github.com/bolynohara/arc"))
+        assertEquals("https://github.com/bolynohara/Arc.-app", GithubUpdateEngine.sourceUrl(GithubUpdateEngine.DEFAULT_REPO_SLUG))
+        assertEquals("https://github.com/bolynohara/Arc.-app/releases", GithubUpdateEngine.releasesUrl(GithubUpdateEngine.DEFAULT_REPO_SLUG))
+        assertEquals("https://github.com/bolynohara/Arc.-app/issues", GithubUpdateEngine.issuesUrl(GithubUpdateEngine.DEFAULT_REPO_SLUG))
+        assertTrue(GithubUpdateEngine.isAllowedExternalUrl(GithubUpdateEngine.ISSUE_REPORT_URL))
+        assertTrue(GithubUpdateEngine.isAllowedExternalUrl("https://github.com/bolynohara/Arc.-app/releases/download/v1.1/app.apk"))
+        assertFalse(GithubUpdateEngine.isAllowedExternalUrl("http://github.com/bolynohara/Arc.-app"))
         assertFalse(GithubUpdateEngine.isAllowedExternalUrl("javascript:alert(1)"))
     }
 

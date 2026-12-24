@@ -58,6 +58,61 @@ class MalEngineTest {
     }
 
     @Test
+    fun authorizeUrlCanOmitRedirectUri() {
+        val url = MalAuthManager.buildAuthorizeUrl(
+            clientId = "demo_client_123456",
+            codeVerifier = "a".repeat(64),
+            state = "state_xyz",
+            includeRedirectUri = false
+        )
+        assertTrue(url.startsWith("https://myanimelist.net/v1/oauth2/authorize?"))
+        assertFalse(url.contains("redirect_uri="))
+    }
+
+    @Test
+    fun sanitizeAndValidateClientIdCatchesMalformedValues() {
+        assertEquals("0123456789abcdef0123456789abcdef", MalAuthManager.sanitizeClientId("  \"0123456789abcdef0123456789abcdef\"  "))
+        assertEquals("0123456789abcdef", MalAuthManager.sanitizeClientId("'0123456789abcdef'"))
+        assertTrue(MalAuthManager.isValidClientIdFormat("0123456789abcdef0123456789abcdef"))
+        assertFalse(MalAuthManager.isValidClientIdFormat("MY_MAL_CLIENT_ID"))
+        assertFalse(MalAuthManager.isValidClientIdFormat("short"))
+        assertFalse(MalAuthManager.isValidClientIdFormat("https://myanimelist.net/apiconfig"))
+        assertFalse(MalAuthManager.isValidClientIdFormat("abc def 123456789012"))
+    }
+
+    @Test
+    fun classifyAuthorizePreflightIdentifiesBasicAuthLoopCauses() {
+        assertEquals(null, MalAuthManager.classifyAuthorizePreflight(302, null, "", null))
+        assertEquals(null, MalAuthManager.classifyAuthorizePreflight(200, null, "", null))
+
+        val invalidClientMsg = MalAuthManager.classifyAuthorizePreflight(
+            statusCode = 401,
+            wwwAuthHeader = "Basic realm=\"OAuth\"",
+            responseBody = """{"error":"invalid_client","message":"Client authentication failed"}""",
+            apiCheckPassed = false
+        )
+        assertTrue(invalidClientMsg!!.contains("401 invalid_client"))
+        assertTrue(invalidClientMsg.contains("bukan Client Secret"))
+
+        val oauthRejectedMsg = MalAuthManager.classifyAuthorizePreflight(
+            statusCode = 401,
+            wwwAuthHeader = "Basic realm=\"OAuth\"",
+            responseBody = """{"error":"invalid_client"}""",
+            apiCheckPassed = true
+        )
+        assertTrue(oauthRejectedMsg!!.contains("Other"))
+        assertTrue(oauthRejectedMsg.contains("com.arc.app://mal-auth"))
+
+        val redirectMismatchMsg = MalAuthManager.classifyAuthorizePreflight(
+            statusCode = 400,
+            wwwAuthHeader = null,
+            responseBody = """{"error":"invalid_request","message":"Invalid redirect_uri"}""",
+            apiCheckPassed = null
+        )
+        assertTrue(redirectMismatchMsg!!.contains("Redirect URI"))
+    }
+
+    @Test
     fun parseMalListResponseMapsFieldsAndListStatus() {
         val raw = """
             {

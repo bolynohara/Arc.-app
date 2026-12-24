@@ -73,23 +73,16 @@ internal fun AboutAppSection(
     val isCheckingUpdate by viewModel.isCheckingUpdate.collectAsStateWithLifecycle()
 
     var showRepoDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     var lastCheckMessage by remember { mutableStateOf<String?>(null) }
 
     val configuredSlug = remember(settings.githubUpdateRepo) {
         GithubUpdateEngine.normalizeRepoSlug(settings.githubUpdateRepo)
+            ?: GithubUpdateEngine.DEFAULT_REPO_SLUG
     }
 
     fun openGithubLink(urlBuilder: (String) -> String?, label: String) {
-        val url = configuredSlug?.let(urlBuilder)
-        if (url == null) {
-            Toast.makeText(
-                context,
-                "Atur repositori GitHub terlebih dahulu untuk membuka $label.",
-                Toast.LENGTH_SHORT
-            ).show()
-            showRepoDialog = true
-            return
-        }
+        val url = urlBuilder(configuredSlug) ?: return
         GithubUpdateEngine.openExternalUrl(context, url).onFailure {
             Toast.makeText(context, "Tidak dapat membuka $label.", Toast.LENGTH_SHORT).show()
         }
@@ -97,10 +90,6 @@ internal fun AboutAppSection(
 
     fun triggerUpdateCheck() {
         val slug = configuredSlug
-        if (slug == null) {
-            showRepoDialog = true
-            return
-        }
         lastCheckMessage = null
         viewModel.checkForGithubUpdate(slug) { result ->
             when (result) {
@@ -192,19 +181,19 @@ internal fun AboutAppSection(
                         label = "Laporan Kendala",
                         tag = "about_issues_row",
                         modifier = Modifier.weight(1f),
-                        onClick = { openGithubLink(GithubUpdateEngine::issuesUrl, "Laporan Kendala") }
+                        onClick = {
+                            GithubUpdateEngine.openExternalUrl(context, GithubUpdateEngine.ISSUE_REPORT_URL)
+                                .onFailure {
+                                    Toast.makeText(context, "Tidak dapat membuka Telegram t.me/bolynohara.", Toast.LENGTH_SHORT).show()
+                                }
+                        }
                     )
                     CompactAboutTile(
                         icon = Icons.Rounded.Policy,
                         label = "Privacy & Policy",
                         tag = "about_privacy_policy_row",
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            GithubUpdateEngine.openExternalUrl(context, GithubUpdateEngine.PRIVACY_POLICY_URL)
-                                .onFailure {
-                                    Toast.makeText(context, "Tidak dapat membuka Privacy & Policy.", Toast.LENGTH_SHORT).show()
-                                }
-                        }
+                        onClick = { showPrivacyDialog = true }
                     )
                 }
             }
@@ -228,10 +217,10 @@ internal fun AboutAppSection(
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = configuredSlug ?: "Atur repo GitHub",
+                        text = configuredSlug,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (configuredSlug != null) cs.onSurface else cs.primary,
+                        color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -282,6 +271,10 @@ internal fun AboutAppSection(
             },
             onDismiss = { showRepoDialog = false }
         )
+    }
+
+    if (showPrivacyDialog) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyDialog = false })
     }
 }
 
@@ -504,4 +497,84 @@ fun GithubUpdateDialog(
             TextButton(onClick = onDismiss) { Text("Nanti") }
         }
     )
+}
+
+@Composable
+private fun PrivacyPolicyDialog(
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Policy, contentDescription = null, tint = cs.primary) },
+        title = { Text("Privacy & Policy") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 380.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "Terakhir diperbarui: 24 Desember 2026",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant
+                )
+                PrivacyPolicySection(
+                    title = "1. Pengumpulan & Penyimpanan Data",
+                    body = "Arc. dirancang mengutamakan privasi (offline-first). Seluruh catatan, tugas, agenda, jurnal, transaksi keuangan, tabungan, dan pengaturan pribadi Anda disimpan secara lokal di perangkat Anda dan tidak dikirim ke server pengembang."
+                )
+                PrivacyPolicySection(
+                    title = "2. Izin Perangkat",
+                    body = "Aplikasi hanya meminta izin sesuai fitur yang Anda gunakan: Lokasi (untuk perhitungan jadwal salat, arah kiblat, dan pelacakan lari GPS), Notifikasi (untuk pengingat harian dan suara adzan), serta penyimpanan file sistem saat Anda mengekspor/mengimpor backup JSON, CSV, atau PDF."
+                )
+                PrivacyPolicySection(
+                    title = "3. Layanan Pihak Ketiga",
+                    body = "Beberapa fitur opsional terhubung langsung ke layanan publik seperti MyAnimeList / Jikan (informasi anime & manga), GitHub Releases (pemeriksaan pembaruan aplikasi), serta API olahraga jika Anda mengaktifkannya secara manual. Penggunaan layanan tersebut tunduk pada kebijakan privasi masing-masing penyedia."
+                )
+                PrivacyPolicySection(
+                    title = "4. Akun MyAnimeList",
+                    body = "Jika Anda memilih login ke MyAnimeList, token akses disimpan secara lokal di perangkat Anda hanya untuk menyinkronkan daftar anime/manga milik Anda. Anda dapat keluar dan menghapus sesi tersebut kapan saja."
+                )
+                PrivacyPolicySection(
+                    title = "5. Kendali & Penghapusan Data",
+                    body = "Anda memiliki kendali penuh atas data Anda. Anda dapat mencadangkan, mengekspor, atau menghapus seluruh data lokal aplikasi kapan saja melalui menu Pengaturan."
+                )
+                PrivacyPolicySection(
+                    title = "6. Kontak & Laporan Kendala",
+                    body = "Jika memiliki pertanyaan mengenai kebijakan privasi ini atau menemukan kendala teknis, silakan hubungi pengembang melalui Telegram: t.me/bolynohara atau repositori github.com/bolynohara/Arc.-app."
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("privacy_policy_close_btn")
+            ) {
+                Text("Tutup")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PrivacyPolicySection(
+    title: String,
+    body: String
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.onSurface
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant
+        )
+    }
 }

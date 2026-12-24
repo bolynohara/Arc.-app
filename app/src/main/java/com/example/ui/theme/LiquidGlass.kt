@@ -187,15 +187,16 @@ fun LiquidAuroraBackground(
 
     val style = if (config.liteMode) UiStyle.MINIMALISM else config.uiStyle
     val baseColor = when {
-        style == UiStyle.CLAYMORPHISM && isDark -> lerp(Color(0xFF151929), cs.primary, 0.06f)
-        style == UiStyle.CLAYMORPHISM -> lerp(Color(0xFFEEF2F8), cs.primary, 0.08f)
-        style == UiStyle.MINIMALISM && isDark -> cs.background
+        style == UiStyle.CLAYMORPHISM && isDark -> lerp(Color(0xFF161C2E), cs.primary, 0.08f)
+        style == UiStyle.CLAYMORPHISM -> lerp(Color(0xFFEEF3FA), cs.primary, 0.09f)
         style == UiStyle.MINIMALISM -> cs.background
-        style == UiStyle.GLASSMORPHISM && isDark -> lerp(Color(0xFF0A1426), cs.primary, 0.12f)
-        style == UiStyle.GLASSMORPHISM -> lerp(Color(0xFFE3EEF8), cs.primary, 0.10f)
+        style == UiStyle.GLASSMORPHISM && isDark -> lerp(Color(0xFF091324), cs.primary, 0.14f)
+        style == UiStyle.GLASSMORPHISM -> lerp(Color(0xFFE4EFFA), cs.primary, 0.11f)
+        style == UiStyle.AURORA_GRADIENT && isDark -> lerp(ObsidianBackgroundDark, cs.secondary, 0.08f)
+        style == UiStyle.AURORA_GRADIENT -> lerp(MistBackgroundLight, cs.primary, 0.06f)
         config.useCustomAurora -> cs.background
-        isDark -> ObsidianBackgroundDark
-        else -> MistBackgroundLight
+        isDark -> lerp(ObsidianBackgroundDark, cs.primary, 0.05f)
+        else -> lerp(MistBackgroundLight, cs.primary, 0.04f)
     }
 
     val touchPos = remember { mutableStateOf(Offset.Unspecified) }
@@ -374,20 +375,20 @@ fun LiquidGlassCard(
     val baseSurface = when (style) {
         UiStyle.MINIMALISM -> if (isDark) cs.surfaceContainerLow else cs.surface
         UiStyle.GLASSMORPHISM -> {
-            val a = if (isDark) (0.34f + 0.18f * intensity) else (0.48f + 0.18f * intensity)
-            (if (isDark) Color(0xFF1A2942) else Color.White).copy(alpha = a)
+            val a = if (isDark) (0.38f + 0.18f * intensity) else (0.52f + 0.18f * intensity)
+            (if (isDark) Color(0xFF182842) else Color.White).copy(alpha = a)
         }
         UiStyle.CLAYMORPHISM -> {
-            if (isDark) lerp(Color(0xFF1E263B), cs.primary, 0.08f)
-            else lerp(Color(0xFFF6F9FE), cs.primary, 0.07f)
+            if (isDark) lerp(Color(0xFF20283E), cs.primary, 0.10f)
+            else lerp(Color(0xFFF7FAFF), cs.primary, 0.08f)
         }
         UiStyle.AURORA_GRADIENT -> {
-            val a = if (isDark) (0.56f + 0.24f * intensity) else (0.72f + 0.20f * intensity)
-            (if (isDark) Color(0xFF142138) else Color.White).copy(alpha = a)
+            val a = if (isDark) (0.58f + 0.22f * intensity) else (0.74f + 0.18f * intensity)
+            (if (isDark) Color(0xFF13223A) else Color.White).copy(alpha = a)
         }
         UiStyle.LIQUID_GLASS -> {
-            val fillAlpha = if (isDark) (0.58f + 0.28f * intensity) else (0.76f + 0.20f * intensity)
-            (if (isDark) Color(0xFF122036) else Color.White).copy(alpha = fillAlpha)
+            val fillAlpha = if (isDark) (0.62f + 0.24f * intensity) else (0.78f + 0.18f * intensity)
+            (if (isDark) Color(0xFF112038) else Color.White).copy(alpha = fillAlpha)
         }
     }
 
@@ -424,53 +425,53 @@ fun LiquidGlassCard(
     val borderBrush = when (style) {
         UiStyle.MINIMALISM -> Brush.linearGradient(
             colors = listOf(
-                cs.outlineVariant.copy(alpha = if (isDark) 0.50f else 0.62f),
-                cs.outlineVariant.copy(alpha = if (isDark) 0.50f else 0.62f)
+                cs.outlineVariant.copy(alpha = if (isDark) 0.52f else 0.58f),
+                cs.outlineVariant.copy(alpha = if (isDark) 0.48f else 0.54f)
             )
         )
         UiStyle.GLASSMORPHISM -> Brush.linearGradient(
             colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = if (isDark) 0.56f else 0.98f),
-                0.45f to Color.White.copy(alpha = if (isDark) 0.18f else 0.58f),
-                1.0f to accentEdge.copy(alpha = if (isDark) 0.40f else 0.28f)
+                0.0f to Color.White.copy(alpha = if (isDark) 0.62f else 0.98f),
+                0.40f to Color.White.copy(alpha = if (isDark) 0.22f else 0.64f),
+                1.0f to accentEdge.copy(alpha = if (isDark) 0.42f else 0.30f)
             )
         )
         UiStyle.CLAYMORPHISM -> Brush.linearGradient(
             colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = if (isDark) 0.24f else 0.96f),
-                0.55f to accentEdge.copy(alpha = if (isDark) 0.22f else 0.16f),
-                1.0f to (if (isDark) Color.Black.copy(alpha = 0.42f) else cs.primary.copy(alpha = 0.24f))
+                0.0f to Color.White.copy(alpha = if (isDark) 0.28f else 0.98f),
+                0.50f to accentEdge.copy(alpha = if (isDark) 0.26f else 0.18f),
+                1.0f to (if (isDark) Color.Black.copy(alpha = 0.48f) else cs.primary.copy(alpha = 0.26f))
             )
         )
         UiStyle.AURORA_GRADIENT -> {
-            val boost = if (glowBorder) 0.22f else 0.08f
+            val boost = if (glowBorder) 0.20f else 0.08f
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to accentEdge.copy(alpha = (0.48f + boost).coerceAtMost(0.82f)),
-                    0.45f to secondaryEdge.copy(alpha = (0.38f + boost).coerceAtMost(0.72f)),
-                    0.82f to cs.tertiary.copy(alpha = (0.34f + boost * 0.8f).coerceAtMost(0.68f)),
-                    1.0f to Color.White.copy(alpha = if (isDark) 0.26f else 0.72f)
+                    0.0f to accentEdge.copy(alpha = (0.50f + boost).coerceAtMost(0.84f)),
+                    0.42f to cs.tertiary.copy(alpha = (0.38f + boost * 0.85f).coerceAtMost(0.72f)),
+                    0.78f to secondaryEdge.copy(alpha = (0.36f + boost).coerceAtMost(0.70f)),
+                    1.0f to Color.White.copy(alpha = if (isDark) 0.28f else 0.78f)
                 )
             )
         }
         UiStyle.LIQUID_GLASS -> if (isDark) {
-            val boost = if (glowBorder) 0.20f else 0f
-            Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = (0.28f + 0.16f * intensity + boost).coerceAtMost(0.75f)),
-                    0.35f to accentEdge.copy(alpha = (0.24f + 0.18f * intensity + boost).coerceAtMost(0.68f)),
-                    0.70f to secondaryEdge.copy(alpha = (0.14f + 0.14f * intensity + boost * 0.6f).coerceAtMost(0.50f)),
-                    1.0f to Color.White.copy(alpha = 0.08f + 0.08f * intensity)
-                )
-            )
-        } else {
             val boost = if (glowBorder) 0.18f else 0f
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.96f),
-                    0.36f to accentEdge.copy(alpha = (0.18f + 0.16f * intensity + boost).coerceAtMost(0.55f)),
-                    0.72f to secondaryEdge.copy(alpha = (0.12f + 0.10f * intensity + boost * 0.5f).coerceAtMost(0.38f)),
-                    1.0f to cs.outlineVariant.copy(alpha = 0.42f + 0.16f * intensity)
+                    0.0f to Color.White.copy(alpha = (0.34f + 0.18f * intensity + boost).coerceAtMost(0.78f)),
+                    0.30f to accentEdge.copy(alpha = (0.28f + 0.18f * intensity + boost).coerceAtMost(0.70f)),
+                    0.68f to secondaryEdge.copy(alpha = (0.16f + 0.14f * intensity + boost * 0.6f).coerceAtMost(0.52f)),
+                    1.0f to Color.White.copy(alpha = 0.12f + 0.10f * intensity)
+                )
+            )
+        } else {
+            val boost = if (glowBorder) 0.16f else 0f
+            Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.98f),
+                    0.32f to accentEdge.copy(alpha = (0.22f + 0.16f * intensity + boost).coerceAtMost(0.56f)),
+                    0.70f to secondaryEdge.copy(alpha = (0.14f + 0.10f * intensity + boost * 0.5f).coerceAtMost(0.38f)),
+                    1.0f to cs.outlineVariant.copy(alpha = 0.38f + 0.16f * intensity)
                 )
             )
         }
@@ -480,42 +481,43 @@ fun LiquidGlassCard(
         UiStyle.MINIMALISM -> null
         UiStyle.CLAYMORPHISM -> Brush.linearGradient(
             colorStops = arrayOf(
-                0.0f to (if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.92f)).compositeOver(fillColor),
-                0.55f to fillColor,
-                1.0f to (if (isDark) Color.Black.copy(alpha = 0.20f) else cs.primary.copy(alpha = 0.12f)).compositeOver(fillColor)
+                0.0f to (if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f)).compositeOver(fillColor),
+                0.52f to fillColor,
+                1.0f to (if (isDark) Color.Black.copy(alpha = 0.24f) else cs.primary.copy(alpha = 0.14f)).compositeOver(fillColor)
             )
         )
         UiStyle.AURORA_GRADIENT -> Brush.linearGradient(
             colorStops = arrayOf(
-                0.0f to accentEdge.copy(alpha = if (isDark) 0.20f else 0.14f).compositeOver(fillColor),
-                0.52f to secondaryEdge.copy(alpha = if (isDark) 0.10f else 0.07f).compositeOver(fillColor),
-                1.0f to cs.tertiary.copy(alpha = if (isDark) 0.16f else 0.12f).compositeOver(fillColor)
+                0.0f to accentEdge.copy(alpha = if (isDark) 0.22f else 0.15f).compositeOver(fillColor),
+                0.48f to cs.tertiary.copy(alpha = if (isDark) 0.12f else 0.08f).compositeOver(fillColor),
+                1.0f to secondaryEdge.copy(alpha = if (isDark) 0.18f else 0.13f).compositeOver(fillColor)
             )
         )
         UiStyle.GLASSMORPHISM -> Brush.linearGradient(
             colorStops = arrayOf(
-                0.0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.56f).compositeOver(fillColor),
-                0.55f to fillColor,
-                1.0f to Color.White.copy(alpha = if (isDark) 0.05f else 0.24f).compositeOver(fillColor)
+                0.0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.62f).compositeOver(fillColor),
+                0.52f to fillColor,
+                1.0f to Color.White.copy(alpha = if (isDark) 0.06f else 0.28f).compositeOver(fillColor)
             )
         )
         UiStyle.LIQUID_GLASS -> if (isDark) {
-            val sheenTop = Color.White.copy(alpha = 0.08f + 0.05f * intensity).compositeOver(fillColor)
-            val sheenBottom = accentEdge.copy(alpha = if (glowBorder) 0.09f else 0.04f).compositeOver(fillColor)
+            val sheenTop = Color.White.copy(alpha = 0.10f + 0.06f * intensity).compositeOver(fillColor)
+            val sheenMid = fillColor
+            val sheenBottom = accentEdge.copy(alpha = if (glowBorder) 0.10f else 0.05f).compositeOver(fillColor)
             Brush.linearGradient(
                 colorStops = arrayOf(
                     0.0f to sheenTop,
-                    0.45f to fillColor,
+                    0.40f to sheenMid,
                     1.0f to sheenBottom
                 )
             )
         } else {
-            val sheenTop = Color.White.copy(alpha = (0.86f + 0.10f * intensity).coerceAtMost(0.97f)).compositeOver(fillColor)
-            val sheenBottom = accentEdge.copy(alpha = if (glowBorder) 0.07f else 0.03f).compositeOver(fillColor)
+            val sheenTop = Color.White.copy(alpha = (0.88f + 0.09f * intensity).coerceAtMost(0.98f)).compositeOver(fillColor)
+            val sheenBottom = accentEdge.copy(alpha = if (glowBorder) 0.08f else 0.04f).compositeOver(fillColor)
             Brush.linearGradient(
                 colorStops = arrayOf(
                     0.0f to sheenTop,
-                    0.50f to fillColor,
+                    0.48f to fillColor,
                     1.0f to sheenBottom
                 )
             )

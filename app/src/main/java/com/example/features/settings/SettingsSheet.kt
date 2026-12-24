@@ -803,46 +803,69 @@ fun SettingsSheet(
                 }
             }
 
-            // BACAAN & FONT ARAB
+            // BACAAN & FONT ARAB (Compact 2x2 grid)
             SettingsSectionLabel("BACAAN & FONT ARAB")
-            LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 4.dp) {
-                SettingsRowItem(
-                    icon = Icons.Rounded.FormatSize,
-                    title = "Font & Ukuran Arab",
-                    subtitle = "${activeFont.label} • ${settings.quranFontSizeSp.roundToInt()} sp",
-                    tag = "settings_arabic_font_row",
-                    onClick = { showArabicFontDialog = true }
-                )
-                SettingsDivider()
-                SettingsRowItem(
-                    icon = Icons.Rounded.VolumeUp,
-                    title = "Suara Qari Al-Qur'an",
-                    subtitle = activeReciter.displayName,
-                    tag = "settings_quran_reciter_row",
-                    onClick = { showReciterDialog = true }
-                )
-                SettingsDivider()
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.MenuBook,
-                    title = "Tampilkan Latin",
-                    subtitle = "Transliterasi Al-Qur'an, Doa & Wirid",
-                    checked = settings.quranShowLatin,
-                    tag = "settings_quran_latin_switch",
-                    onCheckedChange = {
-                        viewModel.setQuranPrefs(settings.quranFontSizeSp, it, settings.quranShowTranslation)
+            LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 10.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.FormatSize,
+                            title = "Font Arab",
+                            subtitle = "${activeFont.label} • ${settings.quranFontSizeSp.roundToInt()}sp",
+                            tag = "settings_arabic_font_row",
+                            modifier = Modifier.weight(1f),
+                            onClick = { showArabicFontDialog = true }
+                        )
+                        CompactDataActionTile(
+                            icon = Icons.Rounded.VolumeUp,
+                            title = "Suara Qari",
+                            subtitle = activeReciter.displayName,
+                            tag = "settings_quran_reciter_row",
+                            modifier = Modifier.weight(1f),
+                            onClick = { showReciterDialog = true }
+                        )
                     }
-                )
-                SettingsDivider()
-                SettingsSwitchRow(
-                    icon = Icons.Rounded.Translate,
-                    title = "Tampilkan Arti",
-                    subtitle = "Terjemahan Bahasa Indonesia",
-                    checked = settings.quranShowTranslation,
-                    tag = "settings_quran_trans_switch",
-                    onCheckedChange = {
-                        viewModel.setQuranPrefs(settings.quranFontSizeSp, settings.quranShowLatin, it)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CompactThemeToggleTile(
+                            icon = Icons.Rounded.MenuBook,
+                            label = "Teks Latin",
+                            status = if (settings.quranShowLatin) "Aktif" else "Off",
+                            active = settings.quranShowLatin,
+                            isDarkUi = isDarkUi,
+                            tag = "settings_quran_latin_switch",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                viewModel.setQuranPrefs(
+                                    settings.quranFontSizeSp,
+                                    !settings.quranShowLatin,
+                                    settings.quranShowTranslation
+                                )
+                            }
+                        )
+                        CompactThemeToggleTile(
+                            icon = Icons.Rounded.Translate,
+                            label = "Arti / Terjemahan",
+                            status = if (settings.quranShowTranslation) "Aktif" else "Off",
+                            active = settings.quranShowTranslation,
+                            isDarkUi = isDarkUi,
+                            tag = "settings_quran_trans_switch",
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                viewModel.setQuranPrefs(
+                                    settings.quranFontSizeSp,
+                                    settings.quranShowLatin,
+                                    !settings.quranShowTranslation
+                                )
+                            }
+                        )
                     }
-                )
+                }
             }
 
             // NOTIFIKASI

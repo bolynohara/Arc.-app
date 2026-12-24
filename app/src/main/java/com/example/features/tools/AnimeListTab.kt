@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,11 +30,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,16 +77,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.core.anime.MalAnimeItem
 import com.example.core.anime.MalAnimeRankingType
+import com.example.core.anime.MalAuthConfigException
 import com.example.core.anime.MalAuthManager
-import com.example.core.anime.MalDataSource
 import com.example.core.anime.MalEngine
 import com.example.core.anime.MalScheduleDay
 import com.example.core.anime.MalSession
 import com.example.core.anime.MalSessionStore
 import com.example.core.anime.MalWatchStatus
-import com.example.ui.theme.LiquidGlassBadge
 import com.example.ui.theme.LiquidGlassCard
 import com.example.ui.theme.LiquidGlassSegmentedTabs
+import com.example.ui.theme.harmoniGlassControlBorder
+import com.example.ui.theme.harmoniGlassControlFill
 import com.example.ui.theme.harmoniSearchFieldColors
 import kotlinx.coroutines.launch
 
@@ -103,6 +107,7 @@ fun AnimeListTab(bottomPadding: Dp) {
     val cs = MaterialTheme.colorScheme
     val sessionStore = remember { MalSessionStore(context.applicationContext) }
     val session by sessionStore.sessionFlow.collectAsStateWithLifecycle(initialValue = MalSession())
+    val savedCustomClientId by sessionStore.customClientIdFlow.collectAsStateWithLifecycle(initialValue = "")
     val authMessage by MalAuthManager.authMessage.collectAsStateWithLifecycle()
     val isExchanging by MalAuthManager.isExchanging.collectAsStateWithLifecycle()
     val authCompletedTick by MalAuthManager.authCompletedTick.collectAsStateWithLifecycle()
@@ -133,19 +138,34 @@ fun AnimeListTab(bottomPadding: Dp) {
     var selectedAnime by remember { mutableStateOf<MalAnimeItem?>(null) }
     var showSetupDialog by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
+    var isCheckingLogin by remember { mutableStateOf(false) }
+    var setupErrorMsg by remember { mutableStateOf<String?>(null) }
 
     fun triggerLogin() {
-        if (!MalAuthManager.isClientIdConfigured()) {
-            showSetupDialog = true
-            return
-        }
+        if (isCheckingLogin || isExchanging) return
         scope.launch {
-            MalAuthManager.startLogin(context, sessionStore).onFailure { err ->
-                Toast.makeText(
-                    context,
-                    err.message ?: "Gagal membuka halaman login MyAnimeList.",
-                    Toast.LENGTH_LONG
-                ).show()
+            val clientId = MalAuthManager.resolveClientId(sessionStore)
+            if (clientId == null) {
+                setupErrorMsg = null
+                showSetupDialog = true
+                return@launch
+            }
+            isCheckingLogin = true
+            try {
+                MalAuthManager.startLogin(context, sessionStore).onFailure { err ->
+                    if (err is MalAuthConfigException) {
+                        setupErrorMsg = err.message
+                        showSetupDialog = true
+                    } else {
+                        Toast.makeText(
+                            context,
+                            err.message ?: "Gagal membuka halaman login MyAnimeList.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            } finally {
+                isCheckingLogin = false
             }
         }
     }
@@ -268,21 +288,50 @@ fun AnimeListTab(bottomPadding: Dp) {
     }
 
     if (showSetupDialog) {
+        var clientIdInput by remember(savedCustomClientId) { mutableStateOf(savedCustomClientId) }
         AlertDialog(
-            onDismissRequest = { showSetupDialog = false },
+            onDismissRequest = {
+                if (!isCheckingLogin) {
+                    showSetupDialog = false
+                    setupErrorMsg = null
+                }
+            },
             icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = cs.primary) },
-            title = { Text("Konfigurasi Login MyAnimeList") },
+            title = { Text("Login MyAnimeList") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    setupErrorMsg?.takeIf { it.isNotBlank() }?.let { errText ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = cs.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = errText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
                     Text(
-                        text = "Jelajahi Rangking, Musim Baru, Akan Datang, Jadwal Mingguan, Manga, dan Pencarian sudah langsung aktif memakai data publik MyAnimeList.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "Di myanimelist.net/apiconfig, buat app bertipe 'Other' lalu isi App Redirect URL persis di bawah ini. Tempel Client ID (bukan Client Secret).",
+                        style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant
                     )
-                    Text(
-                        text = "Untuk mengaktifkan login akun & sinkronisasi List Saya, tambahkan MAL_CLIENT_ID di panel Secrets AI Studio dari aplikasi OAuth2 Anda di myanimelist.net/apiconfig (tipe: Other).",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface
+                    OutlinedTextField(
+                        value = clientIdInput,
+                        onValueChange = {
+                            clientIdInput = it
+                            if (setupErrorMsg != null) setupErrorMsg = null
+                        },
+                        label = { Text("MAL Client ID") },
+                        placeholder = { Text("Tempel Client ID dari apiconfig") },
+                        singleLine = true,
+                        enabled = !isCheckingLogin,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("mal_client_id_input")
                     )
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -290,7 +339,7 @@ fun AnimeListTab(bottomPadding: Dp) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -312,10 +361,80 @@ fun AnimeListTab(bottomPadding: Dp) {
                             }
                         }
                     }
+                    OutlinedButton(
+                        onClick = {
+                            MalAuthManager.openApiConfig(context).onFailure {
+                                Toast.makeText(context, "Tidak dapat membuka myanimelist.net/apiconfig.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = !isCheckingLogin,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("mal_open_auth_dialog_btn")
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Buka apiconfig MAL")
+                    }
                 }
             },
             confirmButton = {
-                Button(onClick = { showSetupDialog = false }) { Text("Mengerti") }
+                Button(
+                    enabled = !isCheckingLogin,
+                    onClick = {
+                        val cleaned = clientIdInput.trim()
+                        scope.launch {
+                            val hasFallbackId = MalAuthManager.configuredClientId() != null
+                            if (cleaned.isEmpty() && !hasFallbackId) {
+                                setupErrorMsg = "Masukkan Client ID dari myanimelist.net/apiconfig terlebih dahulu."
+                                return@launch
+                            }
+                            if (cleaned.isNotEmpty()) {
+                                sessionStore.saveCustomClientId(cleaned)
+                            }
+                            setupErrorMsg = null
+                            isCheckingLogin = true
+                            try {
+                                MalAuthManager.startLogin(context, sessionStore)
+                                    .onSuccess {
+                                        showSetupDialog = false
+                                    }
+                                    .onFailure { err ->
+                                        setupErrorMsg = err.message ?: "Gagal memvalidasi login MyAnimeList."
+                                    }
+                            } finally {
+                                isCheckingLogin = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("mal_save_client_id_login_btn")
+                ) {
+                    if (isCheckingLogin) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = cs.onPrimary
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Memeriksa...")
+                    } else {
+                        Text("Simpan & Login")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !isCheckingLogin,
+                    onClick = {
+                        showSetupDialog = false
+                        setupErrorMsg = null
+                    }
+                ) { Text("Batal") }
             }
         )
     }
@@ -397,288 +516,314 @@ fun AnimeListTab(bottomPadding: Dp) {
         TAB_MY_LIST -> myAnimeList
         else -> emptyList()
     }
-    val dataSource = currentList.firstOrNull()?.source
-        ?: if (activeTab == TAB_SCHEDULE) MalDataSource.JIKAN
-        else if (session.isLoggedIn || MalAuthManager.isClientIdConfigured()) MalDataSource.MAL_API
-        else MalDataSource.JIKAN
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Account Header Card
-        LiquidGlassCard(
-            modifier = Modifier.fillMaxWidth(),
-            padding = 14.dp
-        ) {
-            if (session.isLoggedIn) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(cs.primary.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
+    val topHeaderContent: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Account Header Card
+            LiquidGlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                padding = 14.dp
+            ) {
+                if (session.isLoggedIn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        if (session.avatarUrl.isNotBlank()) {
-                            AsyncImage(
-                                model = session.avatarUrl,
-                                contentDescription = "Avatar ${session.username}",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.matchParentSize()
-                            )
-                        } else {
-                            Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = cs.primary)
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(cs.primary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (session.avatarUrl.isNotBlank()) {
+                                AsyncImage(
+                                    model = session.avatarUrl,
+                                    contentDescription = "Avatar ${session.username}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.matchParentSize()
+                                )
+                            } else {
+                                Icon(Icons.Rounded.LiveTv, contentDescription = null, tint = cs.primary)
+                            }
                         }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = session.username.ifBlank { "Akun MyAnimeList" },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${session.stats.numWatching} nonton • ${session.stats.numCompleted} selesai • ${session.stats.numPlanToWatch} rencana",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = { showLogoutDialog = true },
-                        modifier = Modifier.testTag("mal_logout_btn")
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = "Keluar dari MyAnimeList",
-                            tint = cs.error
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF2E51A2).copy(alpha = 0.18f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            Icons.Rounded.LiveTv,
-                            contentDescription = "MyAnimeList",
-                            tint = Color(0xFF2E51A2),
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "MyAnimeList Engine",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onSurface
-                        )
-                        Text(
-                            text = if (isExchanging) "Menyelesaikan login..." else "Anime, jadwal mingguan, manga & rangking",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Button(
-                        onClick = { triggerLogin() },
-                        enabled = !isExchanging,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("mal_login_btn")
-                    ) {
-                        if (isExchanging) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = cs.onPrimary
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = session.username.ifBlank { "Akun MyAnimeList" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                        } else {
+                            Text(
+                                text = "${session.stats.numWatching} nonton • ${session.stats.numCompleted} selesai • ${session.stats.numPlanToWatch} rencana",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = { showLogoutDialog = true },
+                            modifier = Modifier.testTag("mal_logout_btn")
+                        ) {
                             Icon(
-                                Icons.AutoMirrored.Rounded.Login,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                Icons.AutoMirrored.Rounded.Logout,
+                                contentDescription = "Keluar dari MyAnimeList",
+                                tint = cs.error
                             )
                         }
-                        Spacer(Modifier.width(4.dp))
-                        Text("Login", maxLines = 1)
                     }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Search bar positioned above Rangking / Musim Baru tabs
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = {
-                    searchQuery = it
-                    if (it.isBlank() && isSearchMode) {
-                        isSearchMode = false
-                        searchResults = emptyList()
-                    }
-                },
-                placeholder = { Text("Cari judul anime...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty() || isSearchMode) {
-                        IconButton(onClick = {
-                            searchQuery = ""
-                            searchResults = emptyList()
-                            isSearchMode = false
-                            errorMsg = null
-                        }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF2E51A2).copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.LiveTv,
+                                contentDescription = "MyAnimeList",
+                                tint = Color(0xFF2E51A2),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "MyAnimeList Engine",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurface
+                            )
+                            Text(
+                                text = when {
+                                    isExchanging -> "Menyelesaikan login..."
+                                    isCheckingLogin -> "Memeriksa otorisasi MAL..."
+                                    else -> "Anime, jadwal mingguan, manga & rangking"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                setupErrorMsg = null
+                                showSetupDialog = true
+                            },
+                            enabled = !isExchanging && !isCheckingLogin,
+                            modifier = Modifier.testTag("mal_setup_btn")
+                        ) {
+                            Icon(
+                                Icons.Rounded.Tune,
+                                contentDescription = "Atur Client ID MyAnimeList",
+                                tint = cs.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Button(
+                            onClick = { triggerLogin() },
+                            enabled = !isExchanging && !isCheckingLogin,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.testTag("mal_login_btn")
+                        ) {
+                            if (isExchanging || isCheckingLogin) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = cs.onPrimary
+                                )
+                            } else {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Login,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            Text("Login", maxLines = 1)
                         }
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = harmoniSearchFieldColors(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("mal_search_input")
-            )
-            Button(
-                onClick = { submitSearch() },
-                enabled = !isLoading && !isRefreshing,
-                shape = RoundedCornerShape(16.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                modifier = Modifier
-                    .heightIn(min = 52.dp)
-                    .testTag("mal_search_submit_btn")
+                }
+            }
+
+            // Search bar styled like Doa search (rounded field + 56dp glass search button)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = "Cari anime",
-                    modifier = Modifier.size(18.dp)
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = {
+                        searchQuery = it
+                        if (it.isBlank() && isSearchMode) {
+                            isSearchMode = false
+                            searchResults = emptyList()
+                        }
+                    },
+                    placeholder = { Text("Cari judul anime...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty() || isSearchMode) {
+                            IconButton(onClick = {
+                                searchQuery = ""
+                                searchResults = emptyList()
+                                isSearchMode = false
+                                errorMsg = null
+                            }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = "Hapus pencarian",
+                                    tint = cs.onSurface
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = harmoniSearchFieldColors(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("mal_search_input")
                 )
-                Spacer(Modifier.width(4.dp))
-                Text("Cari", maxLines = 1)
+                Surface(
+                    onClick = { submitSearch() },
+                    enabled = !isLoading && !isRefreshing,
+                    shape = RoundedCornerShape(18.dp),
+                    color = harmoniGlassControlFill(selected = isSearchMode),
+                    border = BorderStroke(1.dp, harmoniGlassControlBorder(selected = isSearchMode)),
+                    modifier = Modifier
+                        .size(56.dp)
+                        .testTag("mal_search_submit_btn")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Cari anime",
+                            tint = if (isSearchMode || searchQuery.isNotBlank()) cs.primary else cs.onSurface
+                        )
+                    }
+                }
             }
+
+            LiquidGlassSegmentedTabs(
+                tabs = innerTabs,
+                selectedIndex = if (isSearchMode) -1 else activeTab,
+                onSelect = { idx ->
+                    isSearchMode = false
+                    errorMsg = null
+                    activeTab = idx
+                },
+                tagPrefix = "mal_subtab"
+            )
         }
+    }
 
-        Spacer(Modifier.height(10.dp))
-
-        LiquidGlassSegmentedTabs(
-            tabs = innerTabs,
-            selectedIndex = if (isSearchMode) -1 else activeTab,
-            onSelect = { idx ->
-                isSearchMode = false
-                errorMsg = null
-                activeTab = idx
-            },
-            tagPrefix = "mal_subtab"
+    if (!isSearchMode && activeTab == TAB_MANGA) {
+        MangaTabSection(
+            session = session,
+            sessionStore = sessionStore,
+            bottomPadding = bottomPadding,
+            onRequestLogin = { triggerLogin() },
+            headerContent = topHeaderContent
         )
+        return
+    }
 
-        Spacer(Modifier.height(8.dp))
-
-        if (!isSearchMode && activeTab == TAB_MANGA) {
-            MangaTabSection(
-                session = session,
-                sessionStore = sessionStore,
-                bottomPadding = bottomPadding,
-                onRequestLogin = { triggerLogin() }
-            )
-            return@Column
-        }
-
-        if (!isSearchMode && activeTab == TAB_RANKING) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(MalAnimeRankingType.entries) { type ->
-                    FilterChip(
-                        selected = rankingType == type,
-                        onClick = { rankingType = type },
-                        label = { Text(type.label) },
-                        modifier = Modifier.testTag("mal_rank_type_${type.apiValue}")
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
-        if (!isSearchMode && activeTab == TAB_SCHEDULE) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(MalScheduleDay.entries) { day ->
-                    val label = if (day == todayDay) "${day.label} (Hari Ini)" else day.label
-                    FilterChip(
-                        selected = selectedDay == day,
-                        onClick = { selectedDay = day },
-                        label = { Text(label) },
-                        modifier = Modifier.testTag("mal_schedule_day_${day.apiValue}")
-                    )
-                }
-            }
-            Text(
-                text = "Kalender MyAnimeList (JST) • waktu tayang otomatis dikonversi ke WIB",
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-            )
-            Spacer(Modifier.height(4.dp))
-        }
-
-        if (!isSearchMode && activeTab == TAB_MY_LIST && session.isLoggedIn) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                item {
-                    FilterChip(
-                        selected = listFilter == null,
-                        onClick = { listFilter = null },
-                        label = { Text("Semua") }
-                    )
-                }
-                items(MalWatchStatus.entries) { st ->
-                    FilterChip(
-                        selected = listFilter == st,
-                        onClick = { listFilter = st },
-                        label = { Text(st.label) }
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = { scope.launch { loadActiveTab(forceRefresh = true) } },
-            modifier = Modifier.weight(1f)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = { scope.launch { loadActiveTab(forceRefresh = true) } },
+        modifier = Modifier.fillMaxSize()
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            // Scrollable header, search bar & tabs so they naturally scroll away when scrolling down
+            item(key = "anime_top_header") {
+                topHeaderContent()
+            }
+
+            if (!isSearchMode && activeTab == TAB_RANKING) {
+                item(key = "anime_ranking_filters") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(MalAnimeRankingType.entries) { type ->
+                            FilterChip(
+                                selected = rankingType == type,
+                                onClick = { rankingType = type },
+                                label = { Text(type.label) },
+                                modifier = Modifier.testTag("mal_rank_type_${type.apiValue}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (!isSearchMode && activeTab == TAB_SCHEDULE) {
+                item(key = "anime_schedule_filters") {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(MalScheduleDay.entries) { day ->
+                                val label = if (day == todayDay) "${day.label} (Hari Ini)" else day.label
+                                FilterChip(
+                                    selected = selectedDay == day,
+                                    onClick = { selectedDay = day },
+                                    label = { Text(label) },
+                                    modifier = Modifier.testTag("mal_schedule_day_${day.apiValue}")
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Kalender MyAnimeList (JST) • waktu tayang otomatis dikonversi ke WIB",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            if (!isSearchMode && activeTab == TAB_MY_LIST && session.isLoggedIn) {
+                item(key = "anime_mylist_filters") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = listFilter == null,
+                                onClick = { listFilter = null },
+                                label = { Text("Semua") }
+                            )
+                        }
+                        items(MalWatchStatus.entries) { st ->
+                            FilterChip(
+                                selected = listFilter == st,
+                                onClick = { listFilter = st },
+                                label = { Text(st.label) }
+                            )
+                        }
+                    }
+                }
+            }
                 if (!isSearchMode && activeTab == TAB_MY_LIST && !session.isLoggedIn) {
                     item {
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 20.dp) {
@@ -787,12 +932,10 @@ fun AnimeListTab(bottomPadding: Dp) {
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = cs.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(Modifier.width(8.dp))
-                            LiquidGlassBadge(text = dataSource.label, color = cs.primary)
                         }
                     }
 
@@ -838,7 +981,6 @@ fun AnimeListTab(bottomPadding: Dp) {
                                 }
                             }
                         )
-                    }
                 }
             }
         }

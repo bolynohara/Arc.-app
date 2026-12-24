@@ -1,6 +1,7 @@
 package com.example.features.tools
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -56,15 +58,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.core.anime.MalAuthManager
-import com.example.core.anime.MalDataSource
 import com.example.core.anime.MalEngine
 import com.example.core.anime.MalMangaItem
 import com.example.core.anime.MalMangaRankingType
 import com.example.core.anime.MalMangaReadStatus
 import com.example.core.anime.MalSession
 import com.example.core.anime.MalSessionStore
-import com.example.ui.theme.LiquidGlassBadge
 import com.example.ui.theme.LiquidGlassCard
+import com.example.ui.theme.harmoniGlassControlBorder
+import com.example.ui.theme.harmoniGlassControlFill
 import com.example.ui.theme.harmoniSearchFieldColors
 import kotlinx.coroutines.launch
 
@@ -74,7 +76,8 @@ internal fun MangaTabSection(
     session: MalSession,
     sessionStore: MalSessionStore,
     bottomPadding: Dp,
-    onRequestLogin: () -> Unit
+    onRequestLogin: () -> Unit,
+    headerContent: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -212,138 +215,140 @@ internal fun MangaTabSection(
         1 -> searchResults
         else -> myMangaList
     }
-    val dataSource = currentList.firstOrNull()?.source
-        ?: if (session.isLoggedIn || MalAuthManager.isClientIdConfigured()) MalDataSource.MAL_API else MalDataSource.JIKAN
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Mode chips: Rangking / Cari / List Saya
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = { scope.launch { loadManga(forceRefresh = true) } },
+        modifier = Modifier.fillMaxSize()
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val modes = listOf("Rangking", "Cari Manga", "List Saya")
-            itemsIndexed(modes) { idx, label ->
-                FilterChip(
-                    selected = modeIndex == idx,
-                    onClick = { modeIndex = idx },
-                    label = { Text(label) },
-                    modifier = Modifier.testTag("mal_manga_mode_$idx")
-                )
-            }
-        }
-
-        if (modeIndex == 0) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                items(MalMangaRankingType.entries) { type ->
-                    FilterChip(
-                        selected = rankingType == type,
-                        onClick = { rankingType = type },
-                        label = { Text(type.label) },
-                        modifier = Modifier.testTag("mal_manga_rank_type_${type.apiValue}")
-                    )
+            if (headerContent != null) {
+                item(key = "manga_shared_header") {
+                    headerContent()
                 }
             }
-        } else if (modeIndex == 1) {
-            Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Cari manga / manhwa / novel...") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = {
-                                searchQuery = ""
-                                searchResults = emptyList()
-                            }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
+            item(key = "manga_controls") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val modes = listOf("Rangking", "Cari Manga", "List Saya")
+                        itemsIndexed(modes) { idx, label ->
+                            FilterChip(
+                                selected = modeIndex == idx,
+                                onClick = { modeIndex = idx },
+                                label = { Text(label) },
+                                modifier = Modifier.testTag("mal_manga_mode_$idx")
+                            )
+                        }
+                    }
+
+                    if (modeIndex == 0) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(MalMangaRankingType.entries) { type ->
+                                FilterChip(
+                                    selected = rankingType == type,
+                                    onClick = { rankingType = type },
+                                    label = { Text(type.label) },
+                                    modifier = Modifier.testTag("mal_manga_rank_type_${type.apiValue}")
+                                )
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = harmoniSearchFieldColors(),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        focusManager.clearFocus()
-                        if (searchQuery.isNotBlank()) {
-                            scope.launch { loadManga(forceRefresh = true) }
-                        } else {
-                            Toast.makeText(context, "Masukkan judul manga terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                    } else if (modeIndex == 1) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                placeholder = { Text("Cari manga / manhwa / novel...") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(onClick = {
+                                            searchQuery = ""
+                                            searchResults = emptyList()
+                                        }) {
+                                            Icon(Icons.Rounded.Close, contentDescription = "Hapus pencarian")
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(18.dp),
+                                colors = harmoniSearchFieldColors(),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = {
+                                    focusManager.clearFocus()
+                                    if (searchQuery.isNotBlank()) {
+                                        scope.launch { loadManga(forceRefresh = true) }
+                                    } else {
+                                        Toast.makeText(context, "Masukkan judul manga terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("mal_manga_search_input")
+                            )
+                            Surface(
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    if (searchQuery.isNotBlank()) {
+                                        scope.launch { loadManga(forceRefresh = true) }
+                                    } else {
+                                        Toast.makeText(context, "Masukkan judul manga terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                enabled = !isLoading && !isRefreshing,
+                                shape = RoundedCornerShape(18.dp),
+                                color = harmoniGlassControlFill(selected = searchQuery.isNotBlank()),
+                                border = BorderStroke(1.dp, harmoniGlassControlBorder(selected = searchQuery.isNotBlank())),
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .testTag("mal_manga_search_submit_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Cari manga",
+                                        tint = if (searchQuery.isNotBlank()) cs.primary else cs.onSurface
+                                    )
+                                }
+                            }
                         }
-                    }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("mal_manga_search_input")
-                )
-                Button(
-                    onClick = {
-                        focusManager.clearFocus()
-                        if (searchQuery.isNotBlank()) {
-                            scope.launch { loadManga(forceRefresh = true) }
-                        } else {
-                            Toast.makeText(context, "Masukkan judul manga terlebih dahulu.", Toast.LENGTH_SHORT).show()
+                    } else if (session.isLoggedIn) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            item {
+                                FilterChip(
+                                    selected = listFilter == null,
+                                    onClick = { listFilter = null },
+                                    label = { Text("Semua") }
+                                )
+                            }
+                            items(MalMangaReadStatus.entries) { st ->
+                                FilterChip(
+                                    selected = listFilter == st,
+                                    onClick = { listFilter = st },
+                                    label = { Text(st.label) }
+                                )
+                            }
                         }
-                    },
-                    enabled = !isLoading && !isRefreshing,
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    modifier = Modifier
-                        .heightIn(min = 52.dp)
-                        .testTag("mal_manga_search_submit_btn")
-                ) {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = "Cari manga",
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("Cari", maxLines = 1)
+                    }
                 }
             }
-        } else if (session.isLoggedIn) {
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                item {
-                    FilterChip(
-                        selected = listFilter == null,
-                        onClick = { listFilter = null },
-                        label = { Text("Semua") }
-                    )
-                }
-                items(MalMangaReadStatus.entries) { st ->
-                    FilterChip(
-                        selected = listFilter == st,
-                        onClick = { listFilter = st },
-                        label = { Text(st.label) }
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
-
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = { scope.launch { loadManga(forceRefresh = true) } },
-            modifier = Modifier.weight(1f)
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = bottomPadding + 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (modeIndex == 2 && !session.isLoggedIn) {
+            if (modeIndex == 2 && !session.isLoggedIn) {
                     item {
                         LiquidGlassCard(modifier = Modifier.fillMaxWidth(), padding = 20.dp) {
                             Column(
@@ -434,7 +439,6 @@ internal fun MangaTabSection(
                                 fontWeight = FontWeight.SemiBold,
                                 color = cs.onSurfaceVariant
                             )
-                            LiquidGlassBadge(text = dataSource.label, color = cs.primary)
                         }
                     }
 
@@ -481,7 +485,6 @@ internal fun MangaTabSection(
                                 }
                             }
                         )
-                    }
                 }
             }
         }

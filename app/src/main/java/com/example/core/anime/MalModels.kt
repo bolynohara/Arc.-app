@@ -271,5 +271,6 @@ data class MalSession(
 data class MalPendingOAuth(
     val state: String = "",
     val codeVerifier: String = "",
-    val createdAtEpochSec: Long = 0L
+    val createdAtEpochSec: Long = 0L,
+    val useRedirectUri: Boolean = true
 )
